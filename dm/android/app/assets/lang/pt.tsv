@@ -575,3 +575,7 @@ The previous save is back.	O salvamento anterior voltou.
 Support the project	Apoie o projeto
 %s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%s é gratuito e vai continuar gratuito. Se você gosta e quer agradecer, pode pagar um café para o desenvolvedor. Nunca é obrigatório.
 Buy me a coffee	Me pague um café
+%s is not a Switch game file (.nsp, .xci or .nup).	%s não é um arquivo de jogo do Switch (.nsp, .xci ou .nup).
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Um dump do Switch 2 (.nup) é um único arquivo com o jogo inteiro: escolha-o sozinho. Não precisa de chaves.
+not needed for a .nup file	não são necessárias para um arquivo .nup
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	Um arquivo .nup contém o jogo inteiro: escolha-o sozinho. Toque em Limpar e escolha só o arquivo .nup.

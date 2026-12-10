@@ -229,6 +229,11 @@ T = {
 'Room: %s': ('Sala: %s', 'Sala: %s', 'Salon : %s', 'ルーム：%s'),
 'The new driver is used from the next start.': ('El nuevo controlador se usa desde el próximo inicio.', 'O novo driver é usado a partir do próximo início.', 'Le nouveau pilote est utilisé au prochain lancement.', '新しいドライバーは次回起動から使われます。'),
 'Your current save is kept as a backup.': ('Tu partida actual se guarda como copia de seguridad.', 'Seu salvamento atual fica como backup.', 'Votre sauvegarde actuelle est conservée en secours.', '現在のセーブはバックアップとして残ります。'),
+# ---- the setup screen: Switch 2 dumps (.nup)
+'%s is not a Switch game file (.nsp, .xci or .nup).': ('%s no es un archivo de juego de Switch (.nsp, .xci o .nup).', '%s não é um arquivo de jogo do Switch (.nsp, .xci ou .nup).', "%s n'est pas un fichier de jeu Switch (.nsp, .xci ou .nup).", '%sはSwitchのゲームファイル（.nsp、.xci、.nup）ではありません。'),
+'A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.': ('Un volcado de Switch 2 (.nup) es un solo archivo con el juego completo: elígelo solo. No necesita claves.', 'Um dump do Switch 2 (.nup) é um único arquivo com o jogo inteiro: escolha-o sozinho. Não precisa de chaves.', 'Un dump Switch 2 (.nup) est un seul fichier qui contient tout le jeu : choisissez-le seul. Il ne demande pas de clés.', 'Switch 2のダンプ（.nup）はゲーム全体を含む1つのファイルです。それだけを選んでください。キーは不要です。'),
+'not needed for a .nup file': ('no hacen falta para un archivo .nup', 'não são necessárias para um arquivo .nup', 'inutiles pour un fichier .nup', '.nupファイルには不要'),
+'A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.': ('Un archivo .nup contiene el juego completo: elígelo solo. Toca Borrar y elige solo el archivo .nup.', 'Um arquivo .nup contém o jogo inteiro: escolha-o sozinho. Toque em Limpar e escolha só o arquivo .nup.', 'Un fichier .nup contient tout le jeu : choisissez-le seul. Touchez Effacer, puis choisissez uniquement le fichier .nup.', '.nupファイルはゲーム全体を含みます。それだけを選んでください。「クリア」をタップして、.nupファイルだけを選び直してください。'),
 }
 def main():
     os.makedirs(OUT, exist_ok=True)

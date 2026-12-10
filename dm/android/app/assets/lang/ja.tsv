@@ -575,3 +575,7 @@ The previous save is back.	前のセーブに戻しました。
 Support the project	プロジェクトを支援
 %s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%sは無料で、これからも無料です。気に入って感謝を伝えたいときは、開発者にコーヒーをおごることができます。必須ではありません。
 Buy me a coffee	コーヒーをおごる
+%s is not a Switch game file (.nsp, .xci or .nup).	%sはSwitchのゲームファイル（.nsp、.xci、.nup）ではありません。
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Switch 2のダンプ（.nup）はゲーム全体を含む1つのファイルです。それだけを選んでください。キーは不要です。
+not needed for a .nup file	.nupファイルには不要
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	.nupファイルはゲーム全体を含みます。それだけを選んでください。「クリア」をタップして、.nupファイルだけを選び直してください。

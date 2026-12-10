@@ -225,6 +225,7 @@ public final class SetupActivity extends Activity {
         LinearLayout c1 = card(root, "1", T.t(this, "Your game files"), acc);
         text(c1, T.t(this, "The base game (.nsp or .xci), the %s update and any DLC. You can choose them all at once.", GameSettings.version(this)), 13, 0xFFA9AFBA, false);
         gameText = text(c1, "", 14, 0xFFF2F3F5, false); gameText.setPadding(0, px(8), 0, px(8));
+        text(c1, T.t(this, "A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys."), 13, 0xFFA9AFBA, false);
         LinearLayout r1 = hrow(c1); pill(r1, T.t(this, "Choose game files"), acc, 0xFFFFFFFF, v -> pick(PICK_GAME, true));
         if (installedApp() != null) {   // the game already on the phone in another app (the PC-built Legends: Arceus app): no dump or keys needed
             text(c1, T.t(this, "Or use the game from the %s app already on this phone (no dump or keys needed):", gameName()), 13, 0xFFA9AFBA, false);
@@ -474,8 +475,9 @@ public final class SetupActivity extends Activity {
         if (!running) { List<String> n = new ArrayList<>(); for (String g : games) n.add("✓ " + new File(g).getName());
             gameText.setText(games.isEmpty() ? T.t(this, "none chosen") : String.join("\n", n)); }
         boolean keys = new File(keysDir(), "prod.keys").exists();
-        keysText.setText(keys ? "✓ prod.keys" + (new File(keysDir(), "title.keys").exists() ? " + title.keys" : "") + " " + T.t(this, "(kept in the app's private storage)") : T.t(this, "none chosen"));
-        on(setup, !running && keys && !games.isEmpty()); on(play, !running && ready()); on(clear, !running && !games.isEmpty());
+        keysText.setText(keys ? "✓ prod.keys" + (new File(keysDir(), "title.keys").exists() ? " + title.keys" : "") + " " + T.t(this, "(kept in the app's private storage)")
+                              : nupOnly() ? T.t(this, "not needed for a .nup file") : T.t(this, "none chosen"));
+        on(setup, !running && (keys || nupOnly()) && !games.isEmpty()); on(play, !running && ready()); on(clear, !running && !games.isEmpty());
         play.setVisibility(ready() ? android.view.View.VISIBLE : android.view.View.GONE);
         on(saveExport, !running && setUp()); on(saveImport, !running && setUp());
         { File r = GameSettings.root(this); int n = Profiles.list(r).size();
@@ -559,8 +561,13 @@ public final class SetupActivity extends Activity {
             if (in == null) return null;   // (the copy or the setup says what is wrong)
             int r; while (got < h.length && (r = in.read(h, got, h.length - got)) > 0) got += r;
         } catch (IOException | SecurityException e) { return null; }
+        if (got >= 0x48 && h[0] == 'N' && h[1] == 'U' && h[2] == 'P' && h[3] == 1) {   // a NUP (a Switch 2 dump in one file, nup_read.py): its header's file size (+0x40) against the file's
+            long want = java.nio.ByteBuffer.wrap(h, 0x40, 8).order(java.nio.ByteOrder.LITTLE_ENDIAN).getLong(), have = sizeOf(u);
+            if (have >= 0 && have < want) return T.t(this, "%s is incomplete: it holds %s of its %s MB. It was cut short while being copied or downloaded: copy the whole file again.", name, have >> 20, want >> 20);
+            return null;
+        }
         boolean pfs0 = got >= 4 && h[0] == 'P' && h[1] == 'F' && h[2] == 'S' && h[3] == '0', xci = got >= 0x104 && h[0x100] == 'H' && h[0x101] == 'E' && h[0x102] == 'A' && h[0x103] == 'D';
-        if (!pfs0 && !xci) return T.t(this, "%s is not a Switch game file (.nsp or .xci).", name);
+        if (!pfs0 && !xci) return T.t(this, "%s is not a Switch game file (.nsp, .xci or .nup).", name);
         if (pfs0 && got >= 0x10) {   // the files it holds (offset, size) end where the NSP should: shorter, a copy or download stopped early
             java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(h, 0, got).order(java.nio.ByteOrder.LITTLE_ENDIAN); int cnt = b.getInt(4), str = b.getInt(8);
             if (cnt > 0 && 0x10 + 0x18L * cnt <= got && str >= 0) {
@@ -571,6 +578,13 @@ public final class SetupActivity extends Activity {
         }
         return null;
     }
+    // a NUP container (one file holding the whole game, a Switch 2 dump): read by the setup itself, with no keys (setup_game.py unpack_nup)
+    static boolean isNup(String path) {
+        byte[] h = new byte[4];
+        try (InputStream in = new FileInputStream(path)) { return in.read(h) == 4 && h[0] == 'N' && h[1] == 'U' && h[2] == 'P' && h[3] == 1; } catch (IOException | SecurityException e) { return false; }
+    }
+    // every chosen file is a .nup: no keys are needed
+    private boolean nupOnly() { if (games.isEmpty()) return false; for (String g : games) if (!isNup(g)) return false; return true; }
     private long sizeOf(Uri u) { String p = pathOf(u); return p != null ? new File(p).length() : documentSize(u); }
     // the title ID in a dump's file name ([0100ABF008968000]), or -1
     private static long titleId(String path) {
@@ -867,9 +881,13 @@ public final class SetupActivity extends Activity {
           for (String f : games) { String n = new File(f).getName().toLowerCase(java.util.Locale.ROOT); long t = titleId(f);
               nsp &= n.endsWith(".nsp"); named &= t >= 0; if (t >= 0 && (t & 0xFFF) == 0x800) hasUpd = true; if (t >= 0 && (t & 0xFFF) == 0 && n.contains("[v0]")) v0 = true; }
           if (nsp && named && v0 && !hasUpd) { status.setText(T.t(this, "Your files are the base game only: this app needs the %s update too. Choose the update (.nsp, its title ID ends in 800) as well.", GameSettings.version(this))); return; } }
+        // a .nup holds the whole game (update and DLC too): it is set up alone, without keys
+        boolean nup = false; for (String f : games) nup |= isNup(f);
+        if (nup && games.size() > 1) { status.setText(T.t(this, "A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.")); return; }
         bar.setMax(600); bar.setProgress(0); status.setText(T.t(this, "Preparing..."));
         String[] g = sortGames(); List<String> cmd = new ArrayList<>();
-        cmd.add("--keys"); cmd.add(keysDir().getPath()); cmd.add("--base"); cmd.add(g[0]);
+        if (!nup) { cmd.add("--keys"); cmd.add(keysDir().getPath()); }
+        cmd.add("--base"); cmd.add(g[0]);
         if (g[1] != null) { cmd.add("--update"); cmd.add(g[1]); }
         for (int k = 2; k < g.length; k++) { cmd.add("--dlc"); cmd.add(g[k]); }
         if (allowDamaged) cmd.add("--allow-damaged");
