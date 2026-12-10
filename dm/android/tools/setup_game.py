@@ -9,7 +9,10 @@
 #   "STEP <n>/<total> <what>" and "DONE" / "FAILED <why>"; details go to <work>/setup.log.
 #        setup_game.py --captures <dir> --out <game dir> --work <scratch dir> --bin <dir>: translate the shaders the game built in memory and a run saved
 #          (nvn_vk.c mtl_shader_seen: <key>.ctl / <key>.code), into the same shader set, and pack it again; the game picks them up at its next start
+#   A Switch 2 dump in one .nup file (--base <.nup>, no --keys): step 1 unpacks it itself (nup_read.py: no keys, every file checked against its SHA-256), and the
+#   profile is the one of the program it holds (main.npdm's program ID, dm/games/<program ID>); a profile with setup_until unpack stops there (unpack_nup)
 # Usage: setup_game.py --keys <dir with prod.keys [title.keys]> --base <.nsp|.xci> [--update <.nsp>] [--dlc <.nsp> ...] --out <game dir> --work <scratch dir>
+#        setup_game.py --base <.nup> --out <game dir> --work <scratch dir> --bin <dir> ...
 #                      --bin <dir with nx_extract, dmsh_xlate, spirv-cross> [--ext-font <nintendo_ext.ttf>] [--std-font <ttf>]
 # Environment: DM_GAME (the profile: the app's game, SetupActivity passes it; default 01008DB008C2C000, Pokémon Shield), J (jobs)
 import argparse, glob, hashlib, os, re, shutil, signal, struct, subprocess, sys, threading, time, zlib
@@ -17,6 +20,7 @@ import argparse, glob, hashlib, os, re, shutil, signal, struct, subprocess, sys,
 HERE = os.path.dirname(os.path.abspath(__file__)); DM = os.path.normpath(os.path.join(HERE, '../..'))
 GAME = os.environ.setdefault('DM_GAME', '01008DB008C2C000')
 sys.path.insert(0, os.path.join(DM, 'games')); import game as _game
+sys.path.insert(0, HERE); import nup_read
 PROFILE = _game.load()
 NAME = PROFILE.get('name')
 
@@ -184,6 +188,107 @@ def explain_failure(log_path, files):
         return 'none of your files is the base game: choose the base game (.nsp / .xci) too, with the update', False
     return '', False
 
+def nup_words(e):
+    """A .nup failure (nup_read.Error) in words a player can act on"""
+    m = re.search(r'(.+?) is incomplete: it has (\d+) of its (\d+) bytes \(([\d.]+)%\)', str(e))
+    if m:
+        return (f'{m.group(1)} is incomplete: it holds {int(m.group(2)) / (1 << 30):.2f} GB of its {int(m.group(3)) / (1 << 30):.2f} GB ({m.group(4)}%). '
+                'It was cut short while being copied or downloaded: copy the whole file again, then set up again')
+    if isinstance(e, nup_read.Damaged):
+        return f'your .nup file is damaged ({e}). Copy it again in full or dump it again, then set up again'
+    return f'your .nup file cannot be read: {e}'
+
+def unpack_nup(a, ex, aoc, log, env):
+    """Step 1 for a .nup (a Switch 2 dump in one file, nup_read.py): no keys and no nx_extract. The program it holds (its main.npdm's ACI0 program ID) picks the
+    profile, dm/games/<program ID>; none there is said in words. Writes what nx_extract writes: <ex>/ExeFS, <ex>/RomFS, <ex>/control.nacp and icon.jpg (from the
+    package's meta block), each DLC's RomFS into <aoc>/<index>. A profile with setup_until unpack (a program whose code or shaders the later steps cannot take yet)
+    stops the setup right after, saying so; the unpacked game stays in <ex>, and a later run on the same file does not unpack it again (<ex>/nup.json: the
+    container's TOC hash and package, then ExeFS checked against its SHA-256s and every RomFS file's size). → (the chosen files, the program ID, its name)"""
+    global PROFILE, NAME
+    if a.update or a.dlc: raise RuntimeError('a .nup file holds the whole game (its update and DLC too): choose it alone, without other files')
+    log.write(f'selected file:\n  {a.base} ({os.path.getsize(a.base)} bytes): a NUP container, read by nup_read.py (LZ4: {"lz4.block" if nup_read._lz4 else "pure Python"})\n')
+    try:
+        n = nup_read.Nup(a.base)
+    except nup_read.Error as e: raise RuntimeError(nup_words(e)) from None
+    with n:
+        try: pid, k, dlc, aoc_base = nup_read.scan(n)
+        except nup_read.Error as e: raise RuntimeError(nup_words(e)) from None
+        gid = f'{pid:016X}'
+        nacp, icon = nup_read.control(k)
+        name = (nacp[:0x200].split(b'\0')[0].decode('utf-8', 'replace') if nacp else '') or 'a game'
+        if pid >> 56 == 0x04: name += ' for Nintendo Switch 2'
+        log.write(f'{n.name}: {len(n.packages)} package(s), {len(n.files)} files; set up: {k.name} (version {k.version}) of program {gid}, {name}'
+                  + (f', {len(dlc)} DLC' if dlc else '') + '\n')
+        if not (_game.find_dir(gid) / 'game.tsv').exists():
+            raise RuntimeError(f'your file is {name} (program {gid}): this app version has no game profile for that program, so it cannot set it up')
+        PROFILE = _game.load(gid); NAME = PROFILE.get('name'); env['DM_GAME'] = os.environ['DM_GAME'] = gid
+        rom = nup_read.romfs_of(k)
+        trees = [(k.exefs, os.path.join(ex, 'ExeFS'), True), (rom, os.path.join(ex, 'RomFS'), False)]
+        if any(1 in n.codecs(d) for d, _, _ in trees + [(p.romfs, '', False) for p in dlc.values()]) and nup_read._zstd() is None:
+            raise RuntimeError('your .nup file stores files compressed with zstd, which this app version cannot read: pack it again with LZ4 or uncompressed')
+        mark = os.path.join(ex, 'nup.json'); stamp = {'toc': n.toc_sha.hex(), 'package': k.index, 'size': len(n.mm)}
+        def kept():
+            import json
+            try:
+                with open(mark, encoding='utf-8') as f:
+                    if json.load(f) != stamp: return False
+            except (OSError, ValueError): return False
+            for d, dst, small in trees:
+                for rel, i in n.walk(d):
+                    if small and rel.startswith('.'): continue
+                    f = os.path.join(dst, *rel.split('/'))
+                    try:
+                        if os.path.getsize(f) != n.files[i][1]: return False
+                        if small:
+                            with open(f, 'rb') as h:
+                                if hashlib.sha256(h.read()).digest() != n.files[i][2]: return False
+                    except OSError: return False
+            return True
+        shutil.rmtree(aoc, ignore_errors=True)
+        bad = []
+        if kept(): log.write(f'the game unpacked from this file by an earlier setup is kept ({ex})\n')
+        else:
+            if os.path.isdir(ex): shutil.rmtree(ex)
+            os.makedirs(ex)
+            total = sum(n.tree_bytes(d) for d, _, _ in trees) + sum(n.tree_bytes(p.romfs) for p in dlc.values())
+            need = total + (1 << 30)
+            try: free = shutil.disk_usage(a.work).free; log.write(f'free space at extraction start: {free} bytes, {total} bytes to unpack\n')
+            except OSError as e: free = None; log.write(f'free-space check failed: {e}\n')
+            if free is not None and free < need:
+                raise RuntimeError(f'not enough free storage: the setup needs about {need / (1 << 30):.1f} GB free and the phone has {free / (1 << 30):.1f} GB. '
+                                   'Free some space (or delete files you copied into the app), then set up again')
+            shown, t0 = [-1], time.time()
+            def progress(base):   # 'PROGRESS done/total' (MB) for the setup screen, once a percent
+                def p(x, _):
+                    pct = (base + x) * 100 // max(total, 1)
+                    if pct != shown[0]: shown[0] = pct; print(f'PROGRESS {(base + x) >> 20}/{max(total >> 20, 1)}', flush=True)
+                return p
+            jobs = trees + [(p.romfs, os.path.join(aoc, str(tid - aoc_base)), False) for tid, p in sorted(dlc.items())]
+            done = 0
+            try:
+                for d, dst, small in jobs:
+                    bad += [os.path.join(dst, r) for r in nup_read.extract_tree(n, d, dst, progress(done), a.allow_damaged, skip_dot=small)]
+                    done += n.tree_bytes(d)
+            except nup_read.Damaged as e:
+                print('OFFER allow-damaged', flush=True)   # the setup screen offers "Set up anyway"
+                raise RuntimeError(nup_words(e) + '. "Set up anyway" keeps the damaged files as they are: the game may crash where it uses them') from None
+            except nup_read.Error as e: raise RuntimeError(nup_words(e)) from None
+            dt = max(time.time() - t0, 1e-3)
+            log.write(f'unpacked {total} bytes in {dt:.1f} s ({total / dt / (1 << 20):.0f} MB/s)\n')
+            for f in bad: log.write(f'[RED] damaged, written as read (--allow-damaged): {f}\n')
+            if not bad:
+                import json
+                with open(mark, 'w', encoding='utf-8') as f: json.dump(stamp, f)
+        for fname, data in (('control.nacp', nacp), ('icon.jpg', icon)):
+            p = os.path.join(ex, fname)
+            if data:
+                with open(p, 'wb') as f: f.write(data)
+            elif os.path.exists(p): os.remove(p)
+    if PROFILE.get('setup_until', '') == 'unpack':
+        raise RuntimeError(f'{name} is unpacked and checked, but this app version cannot set it up further yet: '
+                           + PROFILE.get('setup_note', 'the next steps (the code and the shaders) do not support this program yet') + '. Nothing of your game was changed')
+    return [a.base], pid, name
+
 def main():
     global PROFILE, NAME   # (the dump can name another game of the app: --games)
     ap = argparse.ArgumentParser()
@@ -206,7 +311,8 @@ def main():
     if a.captures:
         if a.live: live_yield()
         return captures(a)
-    if not a.shaders_only and not (a.installed or (a.keys and a.base)): ap.error('--keys and --base are needed (or --installed, --captures, or --shaders-only)')
+    if not a.shaders_only and not (a.installed or (a.keys and a.base) or (a.base and nup_read.is_nup(a.base))):
+        ap.error('--keys and --base are needed (--base alone for a .nup, or --installed, --captures, or --shaders-only)')
     os.makedirs(a.work, exist_ok=True); os.makedirs(a.out, exist_ok=True)
     S = a.scratch or a.work; os.makedirs(S, exist_ok=True)   # the shader steps' small files (--scratch); setup.log, the unpacked game and the marks stay in --work
     log = open(os.path.join(a.work, 'setup.log'), 'a', buffering=1)
@@ -248,7 +354,7 @@ def main():
         try: run([py, os.path.join(DM, 'android/tools/vk_meta.py'), built, vk, built])
         finally: stop5.set()
     keys = os.path.join(a.keys, 'prod.keys') if a.keys else None
-    if not a.shaders_only and not a.installed and not (keys and os.path.isfile(keys)): raise RuntimeError(f'no prod.keys in {a.keys}')
+    if not a.shaders_only and not a.installed and not (a.base and nup_read.is_nup(a.base)) and not (keys and os.path.isfile(keys)): raise RuntimeError(f'no prod.keys in {a.keys}')
     ex = os.path.join(a.work, 'extract')
 
     # --resume (the setup screen, after Android stopped this setup, #51 / #52: exit 137 during the shader translation): resume.json, written once the shader scan is done,
@@ -342,37 +448,42 @@ def main():
         from_app = True   # (steps 1-3 done: on to the translation)
     elif not resumed:
         step(1)
-        if os.path.isdir(ex): shutil.rmtree(ex)
-        # the DLC unpacks into the scratch folder first: which game the files are is only known once they are unpacked, and the chosen game's own DLC (another game's
-        # when the files are the other one of the pair) must stay until this setup replaces it
-        aoc = os.path.join(a.work, 'aoc'); shutil.rmtree(aoc, ignore_errors=True)
-        # every chosen file in one run: the unpacker tells base game, update and DLC apart by their contents, not their names or the order they were chosen in
-        # (an update named without [UPD], a merged XCI, DLC chosen first all work)
-        files = [f for f in [a.base, a.update] + a.dlc if f]
-        log.write('selected files:\n')
-        for f in files:
-            try: log.write(f'  {f} ({os.path.getsize(f)} bytes)\n')
-            except OSError as e: log.write(f'  {f} (stat failed: {e})\n')
-        try:
-            free = shutil.disk_usage(a.work).free
-            log.write(f'free space at extraction start: {free} bytes\n')
-        except OSError as e: free = None; log.write(f'free-space check failed: {e}\n')
-        # the unpacked game takes about as much as the files it comes from, plus the shaders: said now, not as a failure halfway through the unpacking
-        try: need = sum(os.path.getsize(f) for f in files) + (1 << 30)
-        except OSError: need = 0
-        if free is not None and need and free < need:
-            raise RuntimeError(f'not enough free storage: the setup needs about {need / (1 << 30):.1f} GB free and the phone has {free / (1 << 30):.1f} GB. '
-                               'Free some space (or delete files you copied into the app), then set up again')
-        run([tool('nx_extract'), keys, files[0], '-', ex, '--aoc-dir', aoc] + [x for f in files[1:] for x in ('--more', f)] + (['--allow-damaged'] if a.allow_damaged else []))
-        exefs, romfs = os.path.join(ex, 'ExeFS'), os.path.join(ex, 'RomFS')
-        if not os.path.isfile(os.path.join(exefs, 'main')): raise RuntimeError(f'the dump has no main module: is it {NAME}?')
-        # another game (the other one of Sword and Shield most often, #46) said so before the version check, which would otherwise ask for an update the user already chose:
-        # control.nacp holds the title's application ID at 0x3038 and its English name at 0
-        try:
-            nacp = open(os.path.join(ex, 'control.nacp'), 'rb').read()
-            tid = struct.unpack_from('<Q', nacp, 0x3038)[0]
-            name = nacp[:0x200].split(b'\0')[0].decode('utf-8', 'replace')
-        except (OSError, struct.error): tid, name = 0, ''
+        aoc = os.path.join(a.work, 'aoc')
+        # a Switch 2 dump in one .nup file (nup_read.py): unpacked by the setup itself, no keys; the profile is the one of the program it holds (unpack_nup)
+        nup = bool(a.base) and nup_read.is_nup(a.base)
+        if nup: files, tid, name = unpack_nup(a, ex, aoc, log, env); exefs, romfs = os.path.join(ex, 'ExeFS'), os.path.join(ex, 'RomFS')
+        else:
+            if os.path.isdir(ex): shutil.rmtree(ex)
+            # the DLC unpacks into the scratch folder first: which game the files are is only known once they are unpacked, and the chosen game's own DLC (another game's
+            # when the files are the other one of the pair) must stay until this setup replaces it
+            shutil.rmtree(aoc, ignore_errors=True)
+            # every chosen file in one run: the unpacker tells base game, update and DLC apart by their contents, not their names or the order they were chosen in
+            # (an update named without [UPD], a merged XCI, DLC chosen first all work)
+            files = [f for f in [a.base, a.update] + a.dlc if f]
+            log.write('selected files:\n')
+            for f in files:
+                try: log.write(f'  {f} ({os.path.getsize(f)} bytes)\n')
+                except OSError as e: log.write(f'  {f} (stat failed: {e})\n')
+            try:
+                free = shutil.disk_usage(a.work).free
+                log.write(f'free space at extraction start: {free} bytes\n')
+            except OSError as e: free = None; log.write(f'free-space check failed: {e}\n')
+            # the unpacked game takes about as much as the files it comes from, plus the shaders: said now, not as a failure halfway through the unpacking
+            try: need = sum(os.path.getsize(f) for f in files) + (1 << 30)
+            except OSError: need = 0
+            if free is not None and need and free < need:
+                raise RuntimeError(f'not enough free storage: the setup needs about {need / (1 << 30):.1f} GB free and the phone has {free / (1 << 30):.1f} GB. '
+                                   'Free some space (or delete files you copied into the app), then set up again')
+            run([tool('nx_extract'), keys, files[0], '-', ex, '--aoc-dir', aoc] + [x for f in files[1:] for x in ('--more', f)] + (['--allow-damaged'] if a.allow_damaged else []))
+            exefs, romfs = os.path.join(ex, 'ExeFS'), os.path.join(ex, 'RomFS')
+            if not os.path.isfile(os.path.join(exefs, 'main')): raise RuntimeError(f'the dump has no main module: is it {NAME}?')
+            # another game (the other one of Sword and Shield most often, #46) said so before the version check, which would otherwise ask for an update the user already chose:
+            # control.nacp holds the title's application ID at 0x3038 and its English name at 0
+            try:
+                nacp = open(os.path.join(ex, 'control.nacp'), 'rb').read()
+                tid = struct.unpack_from('<Q', nacp, 0x3038)[0]
+                name = nacp[:0x200].split(b'\0')[0].decode('utf-8', 'replace')
+            except (OSError, struct.error): tid, name = 0, ''
         # --games (the app's games, its own first) and --root (the app's folder): the dump says which game it is, and it is set up in that game's place: the first game in
         # --root, another in --root/<title ID>, replacing what was there (one of each game). Without --games, the profile's game only
         games = [g for g in (a.games or '').split(',') if g]

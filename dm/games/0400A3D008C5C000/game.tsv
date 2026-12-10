@@ -1,0 +1,56 @@
+# Pokémon Scarlet, the Switch 2 program (Nintendo Switch 2 Edition, 4.0.0): program 0400A3D008C5C000, version 786432, SDK 19.3.9 (spec: Ounce), NVN2, nn::gfx 19.3.9.
+# The player's dump is one NUP holding this program alone (no Switch 1 program), with the full RomFS (arc/data.trpfs + data.trpfd, as the Switch 1 game).
+# Its saves belong to the Switch 1 application (the NACP's save data owner is 0100A3D008C5C000), so the Switch 1 Scarlet save is this game's save too.
+# Runs in Paldea Native's engine (tables_from Violet: the same app, one engine build); its own shader chain (Ampere) and its own native-renderer addresses
+# (dm/gfx/gr, the Switch 2 main) are being added. Bring-up profile: the values below wait for the first boot.
+
+# ---- Identity ----
+title_id	0400A3D008C5C000
+program_id	0400A3D008C5C000
+tables_from	01008F6008C5E000
+
+# ---- App ----
+name	Pokémon Scarlet (Switch 2)
+ipa	PokemonScarletS2.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# version 786432 (v12), display 4.0.0 (the NACP's)
+build	v786432	4.0.0	main=e91d29b57c7d7cb6407ff46bdf44957f	sdk=dac74593b6e47b63a30113fdb936cea9
+package	v786432
+shader_versions	v786432
+
+# ---- Files ----
+# not loaded, main imports nothing from them: subsdk0 (NVIDIA NGX: DLSS), subsdk1 (CUDA 12.4), subsdk2 (NintendoSDK_movie)
+modules	main sdk
+romfs_marker	arc/data.trpfd
+zip_store	.trpfs:.trpfd:.bnk:.wem:.pck:.mp4:.metallib
+
+# ---- Memory ----
+# The engine build is Violet's: its memory keys (5.5 GB block, 3.2 GB pool) apply until the first boot shows what the Switch 2 program asks for
+# (upstream's ELDEN RING Tarnished Edition, the same sdk build: 9.75 GB block, 9 GB pool). NPDM: 16 MB system resource, 1 MB main thread stack
+mem_reserve	0x160000000
+mem_alias	0x138000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+mem_map_limit	on
+
+# ---- Shader split ----
+shader_groups	/arc/=arc
+shader_note	Pokémon Scarlet (Switch 2) shaders: NVN2 / Ampere
+shader_oodle	on
+shader_nvn_capture	on
+
+# ---- Shared font ----
+shared_font	ttf
+
+# ---- Android ----
+android_heavy	on
+android_op_mode	handheld
+touch_zlzr	on
+
+# ---- Setup (from the setup work, branch s2-setup) ----
+# setup_until unpack: the phone's setup (setup_game.py unpack_nup) unpacks and checks the player's .nup, then stops with setup_note instead of running the
+# code rewrite and shader steps, which cannot take this program yet. Remove both lines once patch_nso.py and the Switch 2 shader translator handle it
+setup_until	unpack
+setup_note	the Switch 2 version's code and shaders are not supported by the setup yet
