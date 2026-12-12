@@ -137,6 +137,11 @@ int dm_addr_module(const void *p, char *out, size_t n) {
     module_t *m = module_of(p); if (!m) return 0;
     snprintf(out, n, "%s+0x%llx", m->name, (unsigned long long)((const uint8_t *)p - m->base)); return 1;
 }
+// module i's code, page-rounded ([lo, hi): the base to text_end; 0 past the last): nvn_dirty.c never changes the protection of these pages (Arceus #172 / #186)
+int dm_code_span(int i, uintptr_t *lo, uintptr_t *hi) {
+    if (i < 0 || i >= g_nmod || !g_mod[i].base || !g_mod[i].text_end) return 0;
+    uintptr_t ps = (uintptr_t)getpagesize(); *lo = (uintptr_t)g_mod[i].base & ~(ps - 1); *hi = ((uintptr_t)g_mod[i].base + g_mod[i].text_end + ps - 1) & ~(ps - 1); return 1;
+}
 int dm_module_info(int i, const char **name, const char **build) { if (i < 0 || i >= g_nmod) return 0; *name = g_mod[i].name; *build = g_mod[i].build_id; return 1; }
 
 // SDK major version, from the version string the SDK's libraries keep in the sdk module's read-only data ("NintendoSDK_nnSdk-10_4_0"; SDK 12 spells it NintendoSdk_).
@@ -469,9 +474,12 @@ static int code_heal(void *addr, int is_write, void *uc) {
     for (int i = 0; i < g_nmod; i++) {
         const module_t *m = &g_mod[i]; uintptr_t b = (uintptr_t)m->base;
         if (!b || a < b || a >= b + m->text_end) continue;
-        static _Atomic uintptr_t last; static _Atomic int again, total;
+        static _Atomic uintptr_t last; static _Atomic int again, total; static _Atomic uint64_t last_t;
         uintptr_t ps = (uintptr_t)getpagesize(), pg = a & ~(ps - 1);
-        if (atomic_exchange(&last, pg) == pg) { if (atomic_fetch_add(&again, 1) >= 4) return 0; } else atomic_store(&again, 0);
+        // (given up only when the same page faults again within 50 ms, 4 times in a row: the heal did not hold. Before 12-12 any 4 heals of the same page in a row
+        //   gave up, however far apart, so a page that lost its execute again minutes later still crashed: Arceus #186, 1.1.3, main+0x32a5000 again)
+        struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); uint64_t now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec, prev = atomic_exchange(&last_t, now);
+        if (atomic_exchange(&last, pg) == pg && now - prev < 50000000ull) { if (atomic_fetch_add(&again, 1) >= 4) return 0; } else atomic_store(&again, 0);
         int rwx = 0; uint64_t pg16 = (uint64_t)(pg - b) & ~0x3FFFull; for (int k = 0; k < g_nmod_pg; k++) if (g_mod_pg[k].m == m && g_mod_pg[k].pg == pg16) rwx = 1;
         if (mprotect((void *)pg, ps, PROT_READ | PROT_EXEC | (rwx ? PROT_WRITE : 0))) return 0;
         if (atomic_fetch_add(&total, 1) < 16) { char msg[200]; int n = snprintf(msg, sizeof msg, "[dm] [RED] code page %s+%#llx had lost its execute permission (a fetch at +%#llx faulted): made executable again, the game goes on\n",
