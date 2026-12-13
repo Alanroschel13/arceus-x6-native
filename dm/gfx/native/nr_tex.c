@@ -635,7 +635,11 @@ static void *pre_main(void *a) {
             if (r) NRED_ONCE(161, "upload-ahead batch not submitted (%d)", r);
             else { nrv.vkWaitForFences(N.dev, 1, &fence, VK_TRUE, UINT64_MAX); clock_gettime(CLOCK_MONOTONIC, &s1);
                    uint64_t ns = (uint64_t)((s1.tv_sec - s0.tv_sec) * 1000000000ll + (s1.tv_nsec - s0.tv_nsec)), ts[2] = { 0, 0 };   // (wall time: also the frame queued ahead)
-                   if (qp && !nrv.vkGetQueryPoolResults(N.dev, qp, 0, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) && ts[1] > ts[0]) ns = (uint64_t)((double)(ts[1] - ts[0]) * N.props.limits.timestampPeriod);
+                   uint64_t wall = ns; int qr = qp ? (int)nrv.vkGetQueryPoolResults(N.dev, qp, 0, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) : -99;
+                   if (qp && !qr && ts[1] > ts[0]) ns = (uint64_t)((double)(ts[1] - ts[0]) * N.props.limits.timestampPeriod);
+                   static long trace = -1; if (trace < 0) trace = pre_env_ms("DM_NR_PREUPLOAD_TRACE", 0);
+                   if (trace > 0) { trace--; NLOG("upload-ahead batch: %d textures, %llu KB GPU-converted of %llu KB, timestamps %d %llu..%llu = %.2f ms, wall %.2f ms, %s",
+                       nx, (unsigned long long)(gdone >> 10), (unsigned long long)(bytes >> 10), qr, (unsigned long long)ts[0], (unsigned long long)ts[1], ns / 1e6, wall / 1e6, pre_playing() ? "playing" : "loading"); }
                    if (gdone) pre_gpu_measure(gdone, ns); }
         }
         uint64_t up = 0; for (int i = 0; i < nx; i++) up += xs_n[i];
