@@ -175,6 +175,7 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
     }
     crash_gate(sig);
     if (dm_crash_note) dm_crash_note(module_of((void *)DM_UC_SS(uc).__pc) != NULL);
+    { extern void dm_cheats_crash_note(void) __attribute__((weak)); if (dm_cheats_crash_note) dm_cheats_crash_note(); }   // (cheats.c: a cheat was on, the next start switches them off)
     crash_first_line(sig, si, uc);
     if (dm_crash_log_copy) dm_crash_log_copy();   // (that line into the copy a player finds at once, in case the record below cannot finish)
     if (gr_crash_note) gr_crash_note();
