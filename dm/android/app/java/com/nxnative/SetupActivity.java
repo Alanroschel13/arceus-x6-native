@@ -899,6 +899,10 @@ public final class SetupActivity extends Activity {
     private String step(String s) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(s); return m.find() ? T.t(this, s.replaceFirst("\\d+", "%s"), m.group()) : T.t(this, s); }
     // work before the game starts: shaders captured last time, or mods switched on or changed since their shaders were last read (GameActivity asks too)
     static boolean pendingWork(Context c, File gameDir) { return !pendingCaptures(gameDir).isEmpty() || modShaderState(c, gameDir) != null; }
+    static String envOf(File gameDir, String key) {   // one setting from the game's env.txt ("" when not there)
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(gameDir, "env.txt")))) { String l; while ((l = r.readLine()) != null) if (l.startsWith(key + "=")) return l.substring(key.length() + 1); } catch (IOException e) { }
+        return "";
+    }
     // the RomFS folders of the mods that are on (as android_main.c mods_romfs picks them) and a fingerprint of their files; null when nothing changed since the
     // last read (mod_shaders_done holds the fingerprint then) or no mod has RomFS files
     //   An HD texture pack the engine leaves out (HD textures off, or Auto off on this phone: android_main.c mod_root) is left out here too: Scarlet / Violet / Z-A's
