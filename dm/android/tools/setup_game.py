@@ -221,6 +221,10 @@ def unpack_nup(a, ex, aoc, log, env):
                   + (f', {len(dlc)} DLC' if dlc else '') + '\n')
         if not (_game.find_dir(gid) / 'game.tsv').exists():
             raise RuntimeError(f'your file is {name} (program {gid}): this app version has no game profile for that program, so it cannot set it up')
+        # another app's game said now, before gigabytes are unpacked (the main step's check of the games comes after the unpacking)
+        games = [g for g in (a.games or '').split(',') if g]
+        if games and gid.upper() not in {g.upper() for g in games}:
+            raise RuntimeError(f'your file is {name} (program {gid}): this app runs ' + ' and '.join(_game.load(g).get('name') for g in games))
         PROFILE = _game.load(gid); NAME = PROFILE.get('name'); env['DM_GAME'] = os.environ['DM_GAME'] = gid
         rom = nup_read.romfs_of(k)
         trees = [(k.exefs, os.path.join(ex, 'ExeFS'), True), (rom, os.path.join(ex, 'RomFS'), False)]
