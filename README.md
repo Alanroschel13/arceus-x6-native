@@ -28,6 +28,7 @@
 1. Install `ArceusNative-v1.1.apk` from [Releases](https://github.com/simipoB/Arceus-Native-Android/releases/latest).
 2. Set up the game in one of two ways:
    - **From your own dump:** tap **Choose game files** and pick the base game and the 1.1.1 update (`.nsp` or `.xci`). Then tap **Choose keys** and pick the `prod.keys` from your own Switch (add `title.keys` if your dump needs it). Your keys stay in the app's private storage and are never uploaded.
+   - **From a Switch 2 console's dump in one `.nup` file:** tap **Choose game files** and pick that file alone. It needs no keys.
    - **From the older Arceus app:** if the earlier Arceus port is installed, tap **Set up from the installed app**. You don't need a dump or keys, and its save comes along.
 3. Tap **Set up the game**. When it finishes, the game starts.
 
