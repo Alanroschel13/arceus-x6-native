@@ -1,6 +1,6 @@
 # Troubleshooting Arceus Native
 
-What to do when Pokémon Legends: Arceus doesn't start, looks wrong or runs badly on your phone. Written for Arceus Native **1.1.11**.
+What to do when Pokémon Legends: Arceus doesn't start, looks wrong or runs badly on your phone. Written for Arceus Native **1.1.15**.
 
 Arceus Native's issue page is closed, so this page is the main help. Work through **First steps** before anything else, then find your phone's graphics chip below.
 
@@ -110,6 +110,7 @@ Use the phone's own driver: Turnip and PanVK don't run on Xclipse.
 | Problem | What to try |
 | --- | --- |
 | Objects pop in at the left and right edges with Picture → Widescreen | A known side effect of the wider camera. Use 16:9 if it bothers you. |
+| Tapping a menu item does nothing | Since 1.1.15 only a battle's moves take taps by default. ☰ → Controls → **Menu taps** → **A elsewhere** or **Every menu** brings taps back to the other menus. |
 
 ## Mods and cheats
 
@@ -124,7 +125,7 @@ If the picture is wrong or the game crashes with the new renderer and nothing ab
 
 ## If nothing helps
 
-☰ → System → **Make a debug report** saves your logs and your phone's GPU and driver details in one ZIP in `Download/`. It contains no game files or saves. Give it to someone helping you, for example in a community thread about Arceus Native. If the app opens a GitHub page afterwards, you can close it: the issue page is closed, and the ZIP is already saved.
+☰ → System → **Make a debug report** saves your logs and your phone's GPU and driver details in one ZIP in `Download/` (`PokemonLegendsArceus-debug-report.zip`), and the app shows where it saved it. It contains no game files or saves. Give it to someone helping you, for example in a community thread about Arceus Native.
 
 The logs are also in `Documents/NXNative/Logs/` (`PokemonLegendsArceus-log.txt`). After a crash, the `…-log-previous.txt` file is the run that crashed.
 

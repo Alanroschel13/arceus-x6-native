@@ -893,7 +893,11 @@ static void draw(const p_draw *dw, const p_draw_idx *di) {
             uint32_t n = quads ? count / 4 * 6 : count; uint32_t *ix = nr_arena((VkDeviceSize)n * 4 + 4, 4, &ib, &io); if (!ix) return;
             #define IDX(i) (bpi == 4 ? ((const uint32_t *)src)[i] : bpi == 2 ? ((const uint16_t *)src)[i] : src[i])
             if (quads) for (uint32_t q = 0; q < count / 4; q++) { uint32_t a = IDX(q * 4), b = IDX(q * 4 + 1), c = IDX(q * 4 + 2), d = IDX(q * 4 + 3); ix[q * 6] = a; ix[q * 6 + 1] = b; ix[q * 6 + 2] = c; ix[q * 6 + 3] = a; ix[q * 6 + 4] = c; ix[q * 6 + 5] = d; }
-            else for (uint32_t i = 0; i < n; i++) ix[i] = IDX(i) == 0xff ? 0xffffffffu : IDX(i);
+            // 8-bit 0xff becomes 32-bit 0xffffffff only where this draw's pipeline restarts primitives (strips and fans: nr_shader.c pso_make), as the GPU's own 8-bit
+            //   indices would. In a list it is vertex 255: widened to 0xffffffff it read vertex base_vertex - 1 (another mesh's, or past the buffer), a triangle
+            //   stretched across the screen on GPUs without VK_EXT_index_type_uint8 (the older engine widens to 16 bits and keeps 255)
+            else { const int rs = k.topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP || k.topo == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP || k.topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
+                   for (uint32_t i = 0; i < n; i++) ix[i] = rs && IDX(i) == 0xff ? 0xffffffffu : IDX(i); }
             #undef IDX
             it = VK_INDEX_TYPE_UINT32; count = n;
         }

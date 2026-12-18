@@ -25,7 +25,7 @@
 
 **Steps:**
 
-1. Install `ArceusNative-v1.1.apk` from [Releases](https://github.com/simipoB/Arceus-Native-Android/releases/latest).
+1. Install the newest `ArceusNative-v<version>.apk` (for example `ArceusNative-v1.1.15.apk`) from [Releases](https://github.com/simipoB/Arceus-Native-Android/releases/latest).
 2. Set up the game in one of two ways:
    - **From your own dump:** tap **Choose game files** and pick the base game and the 1.1.1 update (`.nsp` or `.xci`). Then tap **Choose keys** and pick the `prod.keys` from your own Switch (add `title.keys` if your dump needs it). Your keys stay in the app's private storage and are never uploaded.
    - **From a Switch 2 console's dump in one `.nup` file:** tap **Choose game files** and pick that file alone. It needs no keys.
@@ -44,7 +44,7 @@ Any other build shows "Unofficial build". The in-app updater only installs build
 - **Locked 30 fps** on our test phone, with smoother frame pacing and less heat. Automatic resolution and a heat guard keep it steady.
 - **Faster starts:** shaders are kept on disk after they are first built, so later starts are faster and have less stutter.
 - **Graphics settings picked for your phone,** and the game's threads placed on your phone's own CPU cores.
-- **Touch in menus:** in the Satchel and other menus, tap an item to pick it, and tap a choice in pop-ups.
+- **Touch in menus:** in the Satchel and other menus, tap an item to pick it, and tap a choice in pop-ups. Since 1.1.15, ☰ → Controls → **Menu taps** sets which menus take taps; by default only a battle's moves do.
 - **Fixed** streaks on rock edges, plus fixes to textures, shadows and memory.
 - **Better support for Mali, Xclipse and PowerVR GPUs.** If the GPU stops responding, the crash message now says so and offers to send a report.
 - Frame generation is off in this release.
@@ -53,10 +53,10 @@ Each version's full notes are on the [releases page](https://github.com/simipoB/
 
 ## Playing
 
-Arceus is played by touch the way the game invites. Only the movement stick, **−**, **+** and **☰** (the settings menu) are on screen. Everything else happens on the game itself.
+Arceus is played by touch the way the game invites, on top of the usual on-screen controls: both sticks, A B X Y, L / R and ZL / ZR, the D-pad, **−**, **+** and **☰** (the settings menu). ☰ → Controls → **Right stick on screen** and **ZL / ZR buttons** hide those if you don't need them.
 
-- **In the world:** tap to interact (A) and swipe up to throw. The **Poké Ball button** aims and throws, and the **lock-on button** sits above it. Push the stick past its ring to dash. Swipe **+** left or right to change your ride Pokémon.
-- **In menus:** tap items directly. The game's own **B Back** prompt is the back button. On the map, drag to pan and pinch to zoom.
+- **In the world:** tap to interact (A) and swipe up to throw. **ZL** aims and **ZR** throws, as on the console. Push the stick past its ring to dash. Swipe **+** left or right to change your ride Pokémon.
+- **In menus:** in a battle, tap a move to pick it. Other menus take no taps by default: use the buttons. ☰ → Controls → **Menu taps** changes this: **Moves only** (the default), **A elsewhere** (a tap on any other menu presses A) or **Every menu** (a tap picks what is under your finger in any menu; it can pick the wrong item). In a menu that takes taps, the game's own **B Back** prompt is the back button. With **Every menu**, a drag also pans the map and a pinch zooms it.
 - **Controllers:** connecting one hides the touch controls. Hold **−** and **+** together for 1 second to open ☰, or hold **−** for 3 seconds to remap buttons.
 - **Touch controls** are frosted grey so they sit on top of the picture, and they fade when you don't touch them. You can move and resize them, or turn on L3 / R3, in ☰ → Controls.
 
@@ -68,6 +68,8 @@ Settings marked "next start" are applied the next time the game starts. ☰ → 
 | --- | --- | --- |
 | Display | Picture | 16:9, Fill, 20:9, Widescreen (the camera made as wide as your screen; the HUD stays 16:9 in the middle) |
 | | Upscaling | Auto, Sharp, SGSR, FSR 1, Smooth |
+| | Edge smoothing | Off, Light, Strong |
+| | Steady picture | Off, On (spots that flicker every frame are held steady) |
 | | Colour | Natural, Vibrant, Cinematic |
 | | Performance overlay | Off, On (fps, temperature, GPU, memory, battery) |
 | Performance | Graphics | Auto, High, Low, Adaptive |
@@ -79,17 +81,43 @@ Settings marked "next start" are applied the next time the game starts. ☰ → 
 | | Lower specs | Auto, Off, On (shorter draw distance, lighter shadows), Lowest (no shadows) |
 | | Draw distance | 50–200 % (next start) |
 | | Style move effects | Off (default; the full-screen animation left grey boxes on many phones), On |
+| | Shadows | Auto, Normal, Low (softer shadow edges, lighter on the GPU; next start) |
 | | Textures | Auto, Full, Half |
-| Controls | | Button layout, remapping, rumble, stick and camera sensitivity, touch camera (drag or stick), gyro aiming, touch gestures, edge-run, ride button, fixed or floating sticks, L3 / R3, vibrate on press, touch control size, opacity and position |
+| Controls | | Button layout, remapping, rumble, stick and camera sensitivity, touch camera (drag or stick), gyro aiming, touch gestures, menu taps, edge-run, ride button, fixed or floating sticks, L3 / R3, vibrate on press, touch control size, opacity and position |
 | Mods, Cheats, Saves | | See [Mods and cheats](#mods-and-cheats); save export / import |
+| Online | Local play | Off, On, a friend's VPN address and online play in rooms on a room server (see [Local play](#local-play)) |
 | System | | Graphics driver, language, pause or keep playing in the background, Quit, Restart |
 | About | | Version, official / unofficial build, Updates |
 
 **Auto** rates your phone's CPU, GPU and memory and picks settings to match. While you play, it keeps the frame rate steady and the phone cool. The menu shows what Auto picked. Your own choices always take priority.
 
-**Graphics driver:** use the phone's own driver, Mesa **Turnip** (Adreno) or **PanVK** (Mali), or install any driver package (`.zip`). Drivers are downloaded separately.
+**Graphics driver** (☰ → System → Graphics driver): the phone's own driver is the default and the safest choice. A driver package is optional, for speed or for a drawing problem on your phone:
 
-**Languages:** English, Español, Português, Français, 日本語 (Auto follows the phone).
+- **Adreno 6xx–8xx:** Mesa **Turnip** (often faster), or a newer Qualcomm driver package.
+- **Mali:** Mesa **PanVK**, when Arm's own driver shows a white or black screen (usually slower).
+- **Xclipse** (Exynos 2200 and newer): Mesa **RADV for Xclipse** (experimental), or a newer Samsung driver package.
+- **PowerVR:** no packages exist yet; the phone's own driver only.
+
+Choose the package's `.zip` in that menu; the app ships and downloads none. A package made for another GPU is refused. If a package does not load, fails the driver check, or closes the game twice while it starts, the app goes back to the phone's own driver by itself and the menu says why. Choosing the package again tries it again.
+
+**Languages:** English, Español, Português, Français, 日本語, 한국어 (Korean), 简体中文 (Simplified Chinese), 繁體中文 (Traditional Chinese). Auto follows the phone.
+
+## Local play
+
+Link trades work as on a Switch, with:
+
+- **Phones on the same Wi-Fi:** turn on ☰ → Online → **Local play** on each phone, then use the game's own local play menus. The phones find each other by themselves.
+- **Friends anywhere, over a VPN (free, no server):** install a VPN app such as [Tailscale](https://tailscale.com) on each phone and sign in to the same network (the free plan is enough). In ☰ → Online → **Play with friends over a VPN**, enter your friend's address as the VPN app shows it (like `100.101.102.103`); they enter yours. Restart the game, then play as on the same Wi-Fi.
+- **Players anywhere, online (free):** in ☰ → Online → **Online play**, enter a room server's address and restart the game once. Then **Find rooms** lists the open rooms for this game, or **Make a room** (with a password if you like) and give your friends its code. In a room, use the game's own local link options: the others in the room are the players nearby. Works on mobile data too. Anyone can host the server for free on Cloudflare in about 5 minutes ([how](dm/server/cloudflare/README.md)), or on a PC ([dm/server](dm/server/README.md)).
+
+Good to know:
+
+- Everyone needs the same game version, and the same app version (versions from 12-17 on use a new local play protocol and don't see older ones).
+- Mods and cheats stay on in local play if you have them on: it's up to you. Play with the same mods as the others (or none): different game data can desync or crash a link battle, trade or raid.
+- Local play uses Wi-Fi or the VPN, never mobile data on its own. Online play works on any connection.
+- Anyone on the same Wi-Fi or VPN network can see your game's room, as a Switch nearby could; the game's own link codes and passwords decide who joins. A listed online room can be joined by anyone using the same server: give it a password, or make it **Code only**, to keep it to your friends. Play with people you know: their game sends data that yours reads.
+- Nintendo's online services (online trades and battles, ranked play, Mystery Gift over the internet) are not available.
+- How it works: [docs/LOCAL_PLAY.md](docs/LOCAL_PLAY.md).
 
 ## Mods and cheats
 
@@ -122,12 +150,12 @@ Only the Galaxy S25+ was tested for 1.1. Reports from other phones help a lot.
 
 Something not working? Start with the [troubleshooting guide](docs/TROUBLESHOOTING.md): fixes by phone type (Adreno, Mali, Xclipse, PowerVR).
 
-[Open an issue](https://github.com/simipoB/Arceus-Native-Android/issues) with your phone model, GPU, Android version, the graphics driver you use, and the log:
+The issue page is closed, so ask for help elsewhere, for example in a community thread about Arceus Native. Give your phone model, GPU, Android version, the graphics driver you use, and the log:
 
 - `Documents/NXNative/Logs/PokemonLegendsArceus-log.txt`
 - After a crash, attach `…-log-previous.txt` (the run before). If the Documents folder can't be written, logs go to `Download/`.
-- **Easiest:** ☰ → System → **Make a debug report** puts the logs and your phone's GPU and driver details into one ZIP in `Download/` and opens a GitHub issue with them filled in. No game files or saves are included.
-- For a slow scene, ☰ → System → **Bug reports** records a frame you can attach.
+- **Easiest:** ☰ → System → **Make a debug report** puts the logs and your phone's GPU and driver details into one ZIP in `Download/` (`PokemonLegendsArceus-debug-report.zip`) and shows where it saved it. No game files or saves are included.
+- For a picture problem, ☰ → System → **Capture a frame** saves the next frame as pictures and notes in `Download/` (a ZIP ending in `frame-capture.zip`). For a slow scene, **Record the frame's passes** saves a file ending in `framegraph.txt` there. Share either one with the debug report.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 
