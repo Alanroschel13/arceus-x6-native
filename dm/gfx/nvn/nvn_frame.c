@@ -754,6 +754,7 @@ static void dyn_tick(const win_t *o) {
 //   Here the frame time written is the time each frame really took, in whole refreshes of 60 Hz: 16,666,667 ns for one, the game's own 33,333,334 (never more) for two
 //   or more, so the game keeps to real time when a frame comes late. Only for the 1.1.1 main build holding 33,333,334 there, in memory it may write; otherwise nothing
 static uint32_t *g_arc_step;
+int dm_photo_step_hold(void) __attribute__((weak));   // photo.c: the world paused
 static void arc_step(uint64_t frame_ns) {
     static int init; if (!init) { init = 1;
         const char *e = getenv("DM_FPS_TARGET"); if (!e || atoi(e) < 60) return;
@@ -771,6 +772,7 @@ static void arc_step(uint64_t frame_ns) {
         if (!w) { LOG("[RED] 60 fps: the game's frame time is in memory that is not writable: left alone"); return; }
         g_arc_step = t; LOG("60 fps: the game's frame time follows the time each frame takes (16.7 ms, or 33.3 ms for a late frame)"); }
     if (!g_arc_step || !frame_ns) return;
+    if (dm_photo_step_hold && dm_photo_step_hold()) return;   // (photo mode's pause, photo.c: the frame time is its own meanwhile; written again once it lets go)
     *g_arc_step = frame_ns >= 25000000ull ? 33333334u : 16666667u;   // (25 ms: halfway between one refresh and two)
 }
 // ---------- Loading screens (fable-loads.md L1 / I1) ----------

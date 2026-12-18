@@ -92,6 +92,17 @@ uint64_t dm_input_held(void) {
     return b;
 }
 uint64_t dm_input_samples(void) { return (uint64_t)atomic_load(&g_sampling); }
+// Photo mode (photo.c): while dm_input_mute is set the game reads a connected, idle controller, and the free camera reads the real one here: the buttons held from
+//   every source (no latches: a press shorter than a frame is not needed for flying) and each stick from whichever source moves it most, as the game would get them
+_Atomic int dm_input_mute;
+_Atomic uint64_t dm_input_hold;   // buttons held when photo mode let go of the controller: kept from the game until each is let go (B leaving photo mode would crouch)
+static int32_t ax(uint64_t v, int i);
+static int32_t pick(int32_t a, int32_t b);
+void dm_input_raw(uint64_t *buttons, int32_t a[4]) {
+    *buttons = (atomic_load(&g_btn) | atomic_load(&g_pad_btn)) & 0xffffull;
+    uint64_t k = atomic_load(&g_axes), p = atomic_load(&g_pad_axes);
+    for (int i = 0; i < 4; i++) a[i] = pick(ax(k, i), ax(p, i));
+}
 // DM_KEYS scripted input (for tests): "seconds:key[+key][~hold seconds][*count/interval seconds],...", e.g. "8:A,12:A,15:Down~0.5,16:A+B,40:A*80/2" (A every 2 s from 40 s on, 80 times). Key names A B X Y LS RS L R ZL ZR (plus the sticks LLeft LUp LRight LDown and RLeft RUp RRight RDown) Plus Minus Left Up Right Down, left stick LLeft LUp LRight LDown,
 //   and T<x>x<y> = a touch at normalized picture coordinates (origin top left) for the hold time;
 //   held 0.15 s by default, at most KEY_STEPS steps (counted after repeats are expanded). Goes through the controller path (dm_pad_set), ORed with keyboard / touch, neither overrides the other. Times are counted from host start.
@@ -176,6 +187,8 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
         uint64_t g = atomic_load(&g_gyro); int32_t x = s->rx + ax(g, 2), y = s->ry + ax(g, 3);
         s->rx = x > 32767 ? 32767 : x < -32767 ? -32767 : x; s->ry = y > 32767 ? 32767 : y < -32767 ? -32767 : y; } }
     b &= 0xffffull;
+    if (atomic_load(&dm_input_mute)) { b = 0; s->lx = s->ly = s->rx = s->ry = 0; }   // (photo mode: the controller is the free camera's; latched presses are dropped, not kept for later)
+    { uint64_t h = atomic_load(&dm_input_hold); if (h) { h &= (atomic_load(&g_btn) | atomic_load(&g_pad_btn)) & 0xffffull; atomic_store(&dm_input_hold, h); b &= ~h; } }
     if (s->lx < -STICK_THRESH) b |= 1u << 16;
     if (s->ly > STICK_THRESH) b |= 1u << 17;
     if (s->lx > STICK_THRESH) b |= 1u << 18;

@@ -34,6 +34,12 @@ final class MaliLadder {
             else if ("turbo-off".equals(k)) t = T.t(a, "Turbo off");
             else if ("egg-on".equals(k)) t = T.t(a, "Auto egg-walk on: get on the bike; any button stops it");
             else if ("egg-off".equals(k)) t = T.t(a, "Auto egg-walk off");
+            else if ("photo-on".equals(k)) t = T.t(a, "Photo mode: sticks fly and look, A pauses or plays the world, Y takes a screenshot, B leaves");
+            else if ("photo-on-moving".equals(k)) t = T.t(a, "Photo mode: sticks fly and look, Y takes a screenshot, B leaves. The world keeps moving at fixed 60 fps: choose 30 or Dynamic to pause it");
+            else if ("photo-off".equals(k)) t = T.t(a, "Photo mode off");
+            else if ("photo-paused".equals(k)) t = T.t(a, "World paused");
+            else if ("photo-playing".equals(k)) t = T.t(a, "World playing");
+            else if ("photo-none".equals(k)) t = T.t(a, "Photo mode is not available for this game yet");
             else if ("den-reroll".equals(k)) t = T.t(a, "Den reroll: a day on, out of the lobby and back to the den");
             else if ("heat".equals(k)) t = GameSettings.arceus(a) ? T.t(a, "The phone is hot: the picture is lighter until it cools.")   // (Legends: Arceus: no Power setting in its menu)
                 : T.t(a, "The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.");

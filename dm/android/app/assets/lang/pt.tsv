@@ -816,3 +816,12 @@ A elsewhere	A no resto
 A elsewhere: a tap on any other menu presses A (as in 1.1.14)	A no resto: um toque em qualquer outro menu pressiona A (como na 1.1.14)
 Every menu	Todos os menus
 Every menu: a tap picks what is under the finger in any menu (it can pick the wrong item)	Todos os menus: um toque escolhe o que está sob o dedo em qualquer menu (pode escolher a opção errada)
+Photo mode	Modo foto
+Leave	Sair
+Photo mode off	Modo foto desativado
+World paused	Mundo pausado
+World playing	Mundo em movimento
+Photo mode is not available for this game yet	O modo foto ainda não está disponível para este jogo
+A free camera: the world pauses and the HUD goes. Left stick: fly. Right stick: look. ZR / ZL: up / down. R / L: tilt. D-pad up / down: zoom; left / right: speed. A: pause or play the world. X: HUD. Y: screenshot. Stick click: back to the game's view. B: leave. − and B on a controller; touch: the on-screen controls do the same.	Uma câmera livre: o mundo pausa e a interface some. Analógico esquerdo: voar. Analógico direito: olhar. ZR / ZL: subir / descer. R / L: inclinar. Direcional cima / baixo: zoom; esquerda / direita: velocidade. A: pausar ou retomar o mundo. X: interface. Y: captura de tela. Clicar um analógico: voltar à visão do jogo. B: sair. − e B num controle; toque: os controles na tela fazem o mesmo.
+Photo mode: sticks fly and look, A pauses or plays the world, Y takes a screenshot, B leaves	Modo foto: os analógicos voam e olham, A pausa ou retoma o mundo, Y tira uma captura, B sai
+Photo mode: sticks fly and look, Y takes a screenshot, B leaves. The world keeps moving at fixed 60 fps: choose 30 or Dynamic to pause it	Modo foto: os analógicos voam e olham, Y tira uma captura, B sai. A 60 fps fixos o mundo continua em movimento: escolha 30 ou Dinâmico para pausá-lo

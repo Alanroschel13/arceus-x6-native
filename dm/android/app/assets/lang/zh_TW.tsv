@@ -736,3 +736,13 @@ A elsewhere	其他為A
 A elsewhere: a tap on any other menu presses A (as in 1.1.14)	其他為A：點按其他任何選單都會按下A（與1.1.14相同）
 Every menu	所有選單
 Every menu: a tap picks what is under the finger in any menu (it can pick the wrong item)	所有選單：在任何選單中點按都會選擇手指下的項目（可能選錯）
+Photo mode	拍照模式
+Leave	離開
+On	開啟
+Photo mode off	拍照模式已關閉
+World paused	世界已暫停
+World playing	世界繼續
+Photo mode is not available for this game yet	此遊戲暫時還不能使用拍照模式
+A free camera: the world pauses and the HUD goes. Left stick: fly. Right stick: look. ZR / ZL: up / down. R / L: tilt. D-pad up / down: zoom; left / right: speed. A: pause or play the world. X: HUD. Y: screenshot. Stick click: back to the game's view. B: leave. − and B on a controller; touch: the on-screen controls do the same.	自由鏡頭：世界暫停，HUD 隱藏。左搖桿：移動。右搖桿：視角。ZR / ZL：上升 / 下降。R / L：傾斜。十字鍵上 / 下：縮放；左 / 右：速度。A：暫停或繼續世界。X：HUD。Y：截圖。按下搖桿：回到遊戲視角。B：離開。手把上按 − 和 B；觸控：螢幕上的按鍵效果相同。
+Photo mode: sticks fly and look, A pauses or plays the world, Y takes a screenshot, B leaves	拍照模式：搖桿移動和轉視角，A 暫停或繼續世界，Y 截圖，B 離開
+Photo mode: sticks fly and look, Y takes a screenshot, B leaves. The world keeps moving at fixed 60 fps: choose 30 or Dynamic to pause it	拍照模式：搖桿移動和轉視角，Y 截圖，B 離開。固定 60 fps 時世界會繼續運動：選 30 或動態即可暫停

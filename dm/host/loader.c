@@ -555,7 +555,41 @@ static int pchtxt_apply(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const
     if (applied) LOG("%s: %d patch(es) from %s", m->name, applied, path);
     return applied;
 }
-// the .pchtxt files of one folder, in name order; depth 1 also looks into each mod folder as the Switch emulators lay them out (<mod>/exefs/*.pchtxt, or <mod>/*.pchtxt);
+// One .ips code patch (Atmosphère's exefs_patches format, also read by the Switch emulators from a mod's exefs/): the file is named by the module's build ID in hex (up to
+//   64 characters, the ID's 32 bytes; at least 16 compared, as with @nsobid), then "PATCH" (3-byte offsets, ends with "EOF") or "IPS32" (4-byte offsets, ends with
+//   "EEOF"); each record {offset, big-endian; size u16; size bytes}, or size 0 = a run {count u16, one byte}. Offsets count the 0x100-byte NSO header, as .pchtxt's do.
+//   Same checks as a .pchtxt line, same status file for the Mods page
+static int ips_apply(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const char *path, const char *nm) {
+    if (!m->build_id[0]) return 0;
+    int ps = pt_slot(path); size_t bl = 0; while (hex_nib(nm[bl]) >= 0) bl++;
+    if (ps >= 0 && bl >= 16) g_pt[ps].bid = 1;
+    if (bl < 16 || strncasecmp(nm, m->build_id, bl < 32 ? bl : 32)) return 0;   // another module or version (or not named by a build ID: "nobid")
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    if (ps >= 0) g_pt[ps].matched = 1;
+    uint8_t h[5]; int w32 = 0, applied = 0, recs = 0;
+    if (fread(h, 1, 5, f) != 5 || (memcmp(h, "PATCH", 5) && !(w32 = !memcmp(h, "IPS32", 5)))) { LOG("[RED] %s: not an IPS / IPS32 file, skipped", path); if (ps >= 0) g_pt[ps].skipped++; fclose(f); return 0; }
+    for (;;) {
+        uint8_t o[4]; size_t ol = w32 ? 4 : 3;
+        if (fread(o, 1, ol, f) != ol) { LOG("[RED] %s: ends without its end marker after %d record(s)", path, recs); break; }
+        if ((!w32 && !memcmp(o, "EOF", 3)) || (w32 && !memcmp(o, "EEOF", 4))) break;
+        uint64_t addr = w32 ? (uint64_t)o[0] << 24 | (uint64_t)o[1] << 16 | (uint64_t)o[2] << 8 | o[3] : (uint64_t)o[0] << 16 | (uint64_t)o[1] << 8 | o[2];
+        uint8_t sz[2]; if (fread(sz, 1, 2, f) != 2) break;
+        size_t nb = (size_t)sz[0] << 8 | sz[1]; static uint8_t buf[0x10000];   // (the loader runs on one thread)
+        if (nb) { if (fread(buf, 1, nb, f) != nb) { LOG("[RED] %s: record %d cut short", path, recs); if (ps >= 0) g_pt[ps].skipped++; break; } }
+        else { uint8_t rl[3]; if (fread(rl, 1, 3, f) != 3) break; nb = (size_t)rl[0] << 8 | rl[1]; memset(buf, rl[2], nb); }
+        recs++;
+        int64_t off = (int64_t)addr - 0x100;
+        if (!nb) continue;
+        if (off < 0 || (uint64_t)off + nb > lim) { LOG("[RED] %s: record %d: +%#llx (%zu bytes) is outside %s, skipped", path, recs, (unsigned long long)off, nb, m->name); if (ps >= 0) g_pt[ps].skipped++; continue; }
+        if (overlaps_rewrite(m, (uint64_t)off, nb, p0, p1)) { LOG("[RED] %s: record %d: +%#llx is code the host rewrote, skipped", path, recs, (unsigned long long)off); if (ps >= 0) g_pt[ps].skipped++; continue; }
+        memcpy(m->base + off, buf, nb); applied++; mod_page_note(m, (uint64_t)off, nb);
+    }
+    fclose(f);
+    if (ps >= 0) g_pt[ps].applied += applied;
+    if (applied) LOG("%s: %d patch(es) from %s", m->name, applied, path);
+    return applied;
+}
+// the code patches (.pchtxt, .ips) of one folder, in name order; depth 1 also looks into each mod folder as the Switch emulators lay them out (<mod>/exefs/*, or <mod>/*);
 // a mod folder named with a leading "-" or "." is switched off
 static int pchtxt_scan(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const char *d, int depth, int *files) {
     struct dirent **ents = NULL; int n = scandir(d, &ents, NULL, alphasort), total = 0;
@@ -563,6 +597,7 @@ static int pchtxt_scan(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const 
     for (int i = 0; i < n; i++) { const char *nm = ents[i]->d_name; size_t l = strlen(nm); char path[1200]; snprintf(path, sizeof path, "%s/%s", d, nm);
         struct stat st;
         if (l > 7 && !strcasecmp(nm + l - 7, ".pchtxt")) { (*files)++; total += pchtxt_apply(m, lim, p0, p1, path); }
+        else if (l > 4 && !strcasecmp(nm + l - 4, ".ips")) { (*files)++; total += ips_apply(m, lim, p0, p1, path, nm); }
         else if (depth > 0 && nm[0] != '.' && nm[0] != '-' && strcasecmp(nm, "romfs") && !stat(path, &st) && S_ISDIR(st.st_mode)) {
             char ex[1300]; snprintf(ex, sizeof ex, "%s/exefs", path);
             total += pchtxt_scan(m, lim, p0, p1, ex, 0, files) + pchtxt_scan(m, lim, p0, p1, path, 0, files);
@@ -574,7 +609,7 @@ static int pchtxt_scan(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const 
 static int pchtxt_dir(module_t *m, uint64_t lim, int64_t p0, int64_t p1) {
     const char *d = getenv("DM_MODS_DIR"); if (!d || !*d || !m->build_id[0]) return 0;
     int files = 0, total = pchtxt_scan(m, lim, p0, p1, d, 1, &files);
-    if (files) LOG("%s: mods folder %s: %d .pchtxt file(s), %d patch(es) applied to this module", m->name, d, files, total);
+    if (files) LOG("%s: mods folder %s: %d code patch file(s) (.pchtxt, .ips), %d patch(es) applied to this module", m->name, d, files, total);
     return total;
 }
 // Built-in patches. (The 16:9 that PR #48 patched alone, MOVK X9, #0x8e39 / #0x3fe3 at +0x607de8, is a camera object's default aspect, which the game replaces
@@ -1268,12 +1303,40 @@ static int gr_hooks(module_t *m, int64_t p0, int64_t p1) {
     LOG("%s: DM_GR: the game renderer: %d of %s's graphics functions go to the host", m->name, n, gi == 1 ? "Shield 1.3.2" : gi == 2 ? "Sword 1.3.2" : "Legends: Arceus 1.1.1");
     return n;
 }
+// Photo mode (photo.c; on by default, DM_PHOTO=0 leaves it out) for Legends: Arceus 1.1.1: the render camera "Main" is refreshed each frame by its owner's vfunc
+//   +0x90, called through one shared thunk, main+0x294d1ac (19 words: this - 0x48, the vfunc, then main+0x294e5f4(this + 0x28, arg) if byte +0x191 of the object
+//   is set; 10+ vtables point at it). Its first five words become LDR X16, <literal> / BR X16 / NOP and the literal, photo.c's dm_photo_arc_update, which does
+//   the same and then puts the free camera over the Main camera. Every word of the thunk is checked first (a mod there: photo mode stays out). The world's pause
+//   writes the game's frame time, main+0x397e8d8 (33,333,334 ns), where it is writable
+void dm_photo_arc_install(uint8_t *base, uint32_t *frame_time);
+uint64_t dm_photo_arc_update(void *self, void *arg);
+static int arc_photo_patch(module_t *m, int64_t p0, int64_t p1) {
+    const char *e = getenv("DM_PHOTO"); if (e && !strcmp(e, "0")) return 0;
+    static const uint32_t thunk[19] = { 0xa9be4ff4u, 0xa9017bfdu, 0x910043fdu, 0xaa0003f4u, 0xf85b8e88u, 0xf9404908u, 0xaa1403e0u, 0xaa0103f3u, 0xd63f0100u, 0x39464688u,
+                                        0x340000c8u, 0xa9417bfdu, 0x9101c280u, 0xaa1303e1u, 0xa8c24ff4u, 0x14000503u, 0xa9417bfdu, 0xa8c24ff4u, 0xd65f03c0u };
+    const uint64_t at = 0x294d1ac, ft = 0x397e8d8;
+    if (at + sizeof thunk > m->text_end || memcmp(m->base + at, thunk, sizeof thunk) || overlaps_rewrite(m, at, 20, p0, p1)) {
+        LOG("[RED] %s: photo mode not available (Legends: Arceus 1.1.1: the camera thunk at +%#llx differs, or a mod changes it)", m->name, (unsigned long long)at); return 0; }
+    uint64_t a = (uint64_t)(uintptr_t)dm_photo_arc_update;
+    const uint32_t cw[3] = { 0x58000070u, 0xd61f0200u, 0xd503201fu };   // LDR X16, #12 / BR X16 / NOP; the literal at +12 (8-aligned)
+    memcpy(m->base + at, cw, 12); memcpy(m->base + at + 12, &a, 8); mod_page_note(m, at, 20);
+    // the frame time: in data that is writable where it is, holding the game's 1/30 s
+    uint32_t *t = NULL;
+    if (ft + 4 <= m->size && *(uint32_t *)(m->base + ft) == 33333334u) {
+        FILE *f = fopen("/proc/self/maps", "r"); char ln[512];
+        if (f) { while (fgets(ln, sizeof ln, f)) { unsigned long lo, hi; char pm[8];
+            if (sscanf(ln, "%lx-%lx %7s", &lo, &hi, pm) == 3 && (uintptr_t)(m->base + ft) >= lo && (uintptr_t)(m->base + ft) + 4 <= hi) { if (pm[1] == 'w') t = (uint32_t *)(m->base + ft); break; } } fclose(f); } }
+    dm_photo_arc_install(m->base, t);
+    LOG("%s: photo mode for Legends: Arceus 1.1.1: the render camera's refresh goes through the host (+%#llx); the world can%s be paused", m->name, (unsigned long long)at,
+        t ? "" : " not (the frame time is not writable)");
+    return 1;
+}
 static int builtin_patches(module_t *m, uint64_t lim, int64_t p0, int64_t p1, int modded) {
     (void)modded;
     if (strcmp(m->name, "main")) return 0;
     int n = bmod_apply(m, lim, p0, p1);
     if (pfps_build(m->build_id)) return n + paldea_fps_patch(m, lim, p0, p1);   // (Scarlet / Violet 4.0.0: none of the Sword / Shield patches below are its)
-    if (!strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) return n + arc_wide(m, lim, p0, p1) + arc_res(m, p0, p1) + arc_wide_render(m, p0, p1) + arc_pool_retry(m, lim, p0, p1) + arc_heap_keep(m, p0, p1) + arc_quality(m, p0, p1) + arc_scale(m, lim, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Arceus 1.1.1: its 60 is hle_nvn.c arc_step, not the Sword / Shield patch; the game renderer after its patches)
+    if (!strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) return n + arc_wide(m, lim, p0, p1) + arc_res(m, p0, p1) + arc_wide_render(m, p0, p1) + arc_pool_retry(m, lim, p0, p1) + arc_heap_keep(m, p0, p1) + arc_quality(m, p0, p1) + arc_scale(m, lim, p0, p1) + gr_hooks(m, p0, p1) + arc_photo_patch(m, p0, p1);   // (Legends: Arceus 1.1.1: its 60 is hle_nvn.c arc_step, not the Sword / Shield patch; the game renderer after its patches)
     n += wide_patch(m, lim, p0, p1);
     n += galar_shadow_patch(m, p0, p1) + galar_draw_patch(m, p0, p1) + galar_step_pin(m, p0, p1);
     n += galar_pool_dump(m, p0, p1);
@@ -1305,7 +1368,26 @@ int dm_fps_live;   // 0: not live (the game's own 30, or a fixed 90 / 120)
 //   one page (the code area is sealed), the step word in data; while the patch is out the host feeds the step no more (dm_step_word NULL: hle_nvn.c vstep_on)
 static struct { uint8_t *itv, *dt; uint32_t wi, wd, owi, owd; int fps, want, on, patched, broken; } g_fp;   // on: the patch is handled here; want: the live rate to go back to
 static int g_fp_native = 1;   // the game's own 30 is asked for: from the start until a field area, and while a stadium crowd is loaded
+// The area the player is in, for photo mode's speed (photo.c): Legends: Arceus loads an area's terrain as bin/archive/field/terrain/ha_area<NN>[_s<NN>[_<x>]].gfpak.
+//   ha_area01..05 are the five regions and ha_area00 Jubilife Village; a sub-area (_s..: the village's buildings, ruins, temples) is indoors. -1 until the first
+//   terrain pack. DM_AREA_LOG=1: every ha_area pack the game opens is logged too (to check which ones load when, 12-17)
+static int g_zone_indoor = -1;
+int dm_zone_indoor(void) { return __atomic_load_n(&g_zone_indoor, __ATOMIC_RELAXED); }
+static void zone_file(const char *path) {
+    const char *z = path ? strstr(path, "ha_area") : NULL; if (!z || !strstr(path, ".gfpak")) return;
+    static int all = -1; if (all < 0) { const char *e = getenv("DM_AREA_LOG"); all = e && *e == '1'; }
+    if (all) LOG("[photo] area pack opened: %s", path);
+    if (!strstr(path, "/field/terrain/")) return;
+    const char *e = strstr(z, ".gfpak"); if (e - z >= 40) return;
+    char n[48]; memcpy(n, z, (size_t)(e - z)); n[e - z] = 0;
+    int in = strstr(n, "_s") != NULL;
+    static char last[48]; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu); int ch = strcmp(last, n) != 0; if (ch) strcpy(last, n); pthread_mutex_unlock(&mu);
+    __atomic_store_n(&g_zone_indoor, in, __ATOMIC_RELAXED);
+    if (ch) LOG("[photo] area %s: %s", n, in ? "indoors (the free camera flies slower)" : "outdoors");
+}
 void dm_fps_scene_file(const char *path) {   // hle_fs.c h_fs_OpenFile
+    zone_file(path);
     if (!path || !g_fp.on) return;
     int crowd = strstr(path, "_stadiumcrowd") != NULL, zone = !crowd && strstr(path, "/script/amx/z_") != NULL;
     if (!crowd && !zone) return;

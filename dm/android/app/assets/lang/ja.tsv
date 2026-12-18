@@ -816,3 +816,12 @@ A elsewhere	ほかはA
 A elsewhere: a tap on any other menu presses A (as in 1.1.14)	ほかはA：ほかのメニューをタップするとAを押します（1.1.14と同じ）
 Every menu	すべてのメニュー
 Every menu: a tap picks what is under the finger in any menu (it can pick the wrong item)	すべてのメニュー：どのメニューでも指の下の項目を選びます（違う項目を選ぶことがあります）
+Photo mode	フォトモード
+Leave	終了
+Photo mode off	フォトモード終了
+World paused	世界を一時停止
+World playing	世界を再開
+Photo mode is not available for this game yet	このゲームではまだフォトモードを使えません
+A free camera: the world pauses and the HUD goes. Left stick: fly. Right stick: look. ZR / ZL: up / down. R / L: tilt. D-pad up / down: zoom; left / right: speed. A: pause or play the world. X: HUD. Y: screenshot. Stick click: back to the game's view. B: leave. − and B on a controller; touch: the on-screen controls do the same.	自由カメラ：世界が止まり、HUD が消えます。左スティック：移動。右スティック：視点。ZR / ZL：上 / 下。R / L：傾き。十字キー上 / 下：ズーム、左 / 右：速度。A：世界の停止 / 再開。X：HUD。Y：スクリーンショット。スティック押し込み：ゲームの視点に戻る。B：終了。コントローラーでは − と B、タッチでは画面のボタンで同じ操作ができます。
+Photo mode: sticks fly and look, A pauses or plays the world, Y takes a screenshot, B leaves	フォトモード：スティックで移動と視点、A で世界の停止 / 再開、Y でスクリーンショット、B で終了
+Photo mode: sticks fly and look, Y takes a screenshot, B leaves. The world keeps moving at fixed 60 fps: choose 30 or Dynamic to pause it	フォトモード：スティックで移動と視点、Y でスクリーンショット、B で終了。固定 60 fps では世界は動き続けます。止めるには 30 か ダイナミック を選んでください

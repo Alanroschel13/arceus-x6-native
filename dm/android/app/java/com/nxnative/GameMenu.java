@@ -54,7 +54,7 @@ public final class GameMenu {
     private static native String nativeInEffect();   // android_main.c: what this start runs with, "key=value" lines
     private static native boolean nativeDenLobby();   // android_main.c → hle_ldn.c: in a solo den lobby
     private static native boolean nativeDenReroll();
-    private static native int nativeQuick(int what, int set);   // android_main.c: 0 turbo, 1 auto egg-walk; set -1 reads, 0 / 1 sets; returns the state   // the one-tap den reroll (dm_den_reroll)
+    private static native int nativeQuick(int what, int set);   // android_main.c: 0 turbo, 1 auto egg-walk, 2 hide the HUD, 3 photo mode; set -1 reads, 0 / 1 sets; returns the state   // the one-tap den reroll (dm_den_reroll)
     private static native String nativeLsfgImport(byte[] dll, String dir);
     private static native byte[] nativeCheatInfo();   // android_main.c → cheats.c dm_cheats_info
     private static native String nativeFramegenNote();   // android_main.c: "" making pictures (or off), "paused:<fps>", "slow:<ms>", "cost:<fps>", "off"
@@ -1015,6 +1015,11 @@ public final class GameMenu {
         if (hud >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Hide the HUD"), hud == 1 ? t(a, "Hidden") : t(a, "Shown"));
             c.addView(text(a, t(a, "For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show."), 13, SUB, false));
             LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, hud == 1 ? t(a, "Show") : t(a, "Hide"), hud != 1, () -> { quickState(2, hud == 1 ? 0 : 1); if (hud != 1 && dlg != null) dlg.dismiss(); else redraw(); }); }
+        // photo mode (dm/host/photo.c): a free camera, the world paused; shown only where the engine has it for this game (Legends: Arceus 1.1.1)
+        int photo = quickState(3, -1);
+        if (photo >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Photo mode"), photo == 1 ? t(a, "On") : t(a, "Off"));
+            c.addView(text(a, t(a, "A free camera: the world pauses and the HUD goes. Left stick: fly. Right stick: look. ZR / ZL: up / down. R / L: tilt. D-pad up / down: zoom; left / right: speed. A: pause or play the world. X: HUD. Y: screenshot. Stick click: back to the game's view. B: leave. − and B on a controller; touch: the on-screen controls do the same."), 13, SUB, false));
+            LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, photo == 1 ? t(a, "Leave") : t(a, "Start"), photo != 1, () -> { quickState(3, photo == 1 ? 0 : 1); if (photo != 1 && dlg != null) dlg.dismiss(); else redraw(); }); }
         boolean lobby = false; try { lobby = nativeDenLobby(); } catch (UnsatisfiedLinkError e) { }
         if (GameSettings.galar(a)) { LinearLayout c = card(a); titleRow(a, c, t(a, "Reroll den"), lobby ? t(a, "In a den lobby") : "");
             c.addView(text(a, t(a, "At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller."), 13, SUB, false));
@@ -1304,14 +1309,19 @@ public final class GameMenu {
     // the path inside the mod folder for a zip entry: from its romfs/ or exefs/ part on; a .pchtxt elsewhere goes to exefs/; anything else is left out
     static String modPath(String p) {
         String[] parts = p.split("/");
+        // macOS's resource-fork copies (__MACOSX/..., ._name) are not the mod's files: several Z-A mods on GameBanana carry __MACOSX/romfs/._* beside their romfs/
+        for (String q : parts) if (q.equals("__MACOSX") || q.startsWith("._")) return null;
         for (int i = 0; i < parts.length - 1; i++) { String q = parts[i].toLowerCase(java.util.Locale.ROOT);
             if (q.equals("romfs") || q.equals("exefs")) { StringBuilder sb = new StringBuilder(q);
                 for (int j = i + 1; j < parts.length; j++) { if (parts[j].equals("..")) return null; sb.append('/').append(parts[j]); } return sb.toString(); } }
-        // a mod packed from the game's own top folders, without a romfs/ above them (Team Seri's Scarlet / Violet mods: world/scene/...): those go under romfs/
-        for (int i = 0; i < parts.length - 1; i++) if (ROMFS_TOPS.contains(parts[i].toLowerCase(java.util.Locale.ROOT))) { StringBuilder sb = new StringBuilder("romfs");
-            for (int j = i; j < parts.length; j++) { if (parts[j].equals("..")) return null; sb.append('/').append(parts[j]); } return sb.toString(); }
-        String last = parts[parts.length - 1];
-        return last.toLowerCase(java.util.Locale.ROOT).endsWith(".pchtxt") && !last.contains("..") ? "exefs/" + last : null;
+        // a mod packed from the game's own top folders, without a romfs/ above them (Team Seri's Scarlet / Violet mods: world/scene/...; Z-A's ik_chara/, ik_pokemon/,
+        //   ik_effect/...: every ik_ folder is one of the game's): those go under romfs/
+        for (int i = 0; i < parts.length - 1; i++) { String q = parts[i].toLowerCase(java.util.Locale.ROOT);
+            if (ROMFS_TOPS.contains(q) || q.startsWith("ik_")) { StringBuilder sb = new StringBuilder("romfs");
+                for (int j = i; j < parts.length; j++) { if (parts[j].equals("..")) return null; sb.append('/').append(parts[j]); } return sb.toString(); } }
+        // loose code patches: .pchtxt (IPSwitch) and .ips / IPS32 named by the build ID (Atmosphère's atmosphere/exefs_patches/<mod>/<build id>.ips) go to exefs/
+        String last = parts[parts.length - 1], ll = last.toLowerCase(java.util.Locale.ROOT);
+        return (ll.endsWith(".pchtxt") || ll.endsWith(".ips")) && !last.contains("..") ? "exefs/" + last : null;
     }
     private static final Set<String> ROMFS_TOPS = new HashSet<>(Arrays.asList("world", "chara", "pokemon", "field", "field_graphic", "ui", "message", "script", "effect",
         "avalon", "ai", "gfx", "obj", "system_resource", "demo", "sound", "shader", "arc", "bin"));

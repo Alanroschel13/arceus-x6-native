@@ -229,15 +229,19 @@ static int pad_slot(int32_t dev) {
 static int32_t strongest(int32_t a, int32_t b) { return abs(b) > abs(a) ? b : a; }
 // − with another button on a controller (Sword / Shield's helpers): − and R the den reroll (in a solo den lobby), − and ZR turbo on / off, − and ZL the auto egg-walk
 //   on / off. Once per press; the −-hold timers are stopped so a combo never also opens a menu
-static int g_combo_fired; void front_note(const char *key);
+static int g_combo_fired, g_photo_combo; void front_note(const char *key);
 int dm_ldn_solo_lobby(void) __attribute__((weak)); int dm_den_reroll(int delay_ms) __attribute__((weak));   // hle_ldn.c
 extern _Atomic int dm_turbo __attribute__((weak)); extern _Atomic int dm_hide_ui __attribute__((weak)); extern _Atomic int dm_eggwalk __attribute__((weak)); void dm_eggwalk_set(int on) __attribute__((weak));
 static int display_galar(void);
+// photo mode (dm/host/photo.c): where the game has it (Legends: Arceus 1.1.1), − and B or the menu's Quick page; Y inside it takes the same clean screenshot as − and Y
+int dm_photo_available(void) __attribute__((weak)); void dm_photo_set(int on) __attribute__((weak)); int dm_photo_get(void) __attribute__((weak));
+void dm_photo_front_shot(void) { front_hotkey("shot"); fprintf(stderr, "hotkey: screenshot (photo mode, Y)\n"); }
 // Every game: − and Y a clean screenshot (GameActivity.shot), − and X the performance overlay on / off
 static void pad_combo(uint64_t b) {
     if (g_combo_fired) return;
     if (b & DM_BTN_Y) { front_hotkey("shot"); fprintf(stderr, "hotkey: screenshot (− and Y)\n"); g_combo_fired = 1; return; }
     if (b & DM_BTN_X) { front_hotkey("overlay"); fprintf(stderr, "hotkey: performance overlay (− and X)\n"); g_combo_fired = 1; return; }
+    if ((b & DM_BTN_B) && dm_photo_available && dm_photo_available()) { dm_photo_set(!dm_photo_get()); fprintf(stderr, "photo mode: %s (− and B)\n", dm_photo_get() ? "on" : "off"); g_combo_fired = g_photo_combo = 1; return; }
     if (!display_galar()) return;
     if (b & DM_BTN_R) { if (dm_den_reroll && dm_ldn_solo_lobby && dm_ldn_solo_lobby() && dm_den_reroll(300)) { front_note("den-reroll"); fprintf(stderr, "[den] reroll: − and R\n"); } g_combo_fired = 1; }
     else if (b & DM_BTN_ZR) { if (&dm_turbo) { int on = !atomic_load(&dm_turbo); atomic_store(&dm_turbo, on); front_note(on ? "turbo-on" : "turbo-off"); fprintf(stderr, "turbo: %s (− and ZR)\n", on ? "on" : "off"); } g_combo_fired = 1; }
@@ -249,7 +253,11 @@ static void pads_merge(void) {
     for (int i = 0; i < NPAD; i++) if (g_pads[i].dev) { g_pad_btn |= g_pads[i].btn | g_pads[i].hat;
         g_pad_lx = strongest(g_pad_lx, g_pads[i].lx); g_pad_ly = strongest(g_pad_ly, g_pads[i].ly); g_pad_rx = strongest(g_pad_rx, g_pads[i].rx); g_pad_ry = strongest(g_pad_ry, g_pads[i].ry); }
     if (g_pad_btn & DM_BTN_MINUS) pad_combo(g_pad_btn); else g_combo_fired = 0;
-    if (g_combo_fired) g_pad_btn &= ~(DM_BTN_MINUS | DM_BTN_L | DM_BTN_R | DM_BTN_ZL | DM_BTN_ZR | DM_BTN_X | DM_BTN_Y);   // (a combo's buttons do not reach the game until − is let go)
+    if (g_combo_fired) g_pad_btn &= ~(DM_BTN_MINUS | DM_BTN_L | DM_BTN_R | DM_BTN_ZL | DM_BTN_ZR | DM_BTN_X | DM_BTN_Y | DM_BTN_B);   // (a combo's buttons do not reach the game until − is let go)
+    // (− and B: B stays out until it is let go too, or a B still held after − would reach photo mode as a press of its own and leave it at once)
+    { static uint64_t hold; if (g_photo_combo) { hold |= DM_BTN_B; g_photo_combo = 0; }
+      uint64_t raw = 0; for (int i = 0; i < NPAD; i++) if (g_pads[i].dev) raw |= g_pads[i].btn | g_pads[i].hat;
+      hold &= raw; g_pad_btn &= ~hold; }
     dm_pad_set(g_pad_btn, g_pad_lx, g_pad_ly, g_pad_rx, g_pad_ry);
 }
 // Controller buttons: an Android key code → Switch buttons table, made once. DM_PAD_LAYOUT=position (default) maps the face buttons by place, the bottom button of an
@@ -455,6 +463,14 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
     fprintf(stderr, "menu: %s=%s (%s)\n", k, v ? v : "(default)", now ? "now" : "from the next start");
     (*env)->ReleaseStringUTFChars(env, jk, k); (*env)->ReleaseStringUTFChars(env, jv, v0);
     return now ? JNI_TRUE : JNI_FALSE;
+}
+// the menu's Quick page (GameMenu.java quick): 2 hide the HUD (touch_menu.c), 3 photo mode (photo.c); 0 turbo / 1 the egg-walk are Sword / Shield's (not here: -1).
+//   set -1 reads, 0 / 1 sets; returns the state, -1 where the engine has no such thing for this game
+JNIEXPORT jint JNICALL Java_com_nxnative_GameMenu_nativeQuick(JNIEnv *env, jclass c, jint what, jint set) {
+    (void)env; (void)c;
+    if (what == 2) { if (!&dm_hide_ui) return -1; if (set >= 0) { atomic_store(&dm_hide_ui, set ? 1 : 0); fprintf(stderr, "hud: %s (menu)\n", set ? "hidden" : "shown"); } return atomic_load(&dm_hide_ui); }
+    if (what == 3) { if (!dm_photo_available || !dm_photo_available()) return -1; if (set >= 0) { dm_photo_set(set ? 1 : 0); fprintf(stderr, "photo mode: %s (menu)\n", set ? "on" : "off"); } return dm_photo_get(); }
+    return -1;
 }
 JNIEXPORT void JNICALL Java_com_nxnative_GameMenu_nativeEditTouch(JNIEnv *env, jclass c) { (void)env; (void)c; touch_ui_edit(); }   // "Move the touch controls"
 // the menu's Touch test (GameMenu.java touchTest): the controls as laid out now, and what a finger at (x, y) would hold (touch_ui.c; read only)
