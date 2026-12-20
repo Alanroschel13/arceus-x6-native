@@ -1,0 +1,78 @@
+# Builds the Arceus X6 Native APK on GitHub's runners (they can download the Android NDK, SDK, .NET and CPython, which the build script fetches) and publishes it:
+#   - as an artifact of the run (Actions tab → the run → Artifacts), and
+#   - as a release "build-<n>" with the APK attached, easy to download on the phone.
+# Signing: the APK is signed with a debug key. To install updates over an earlier build, every build must use the same key:
+#   - best: add a repository secret KEYSTORE_B64 (base64 of a keystore whose store and key passwords are "android", alias "debug"); or
+#   - without it, the key is kept in the Actions cache (lost if the cache is evicted after 7 days unused: then uninstall and install again).
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'site/**', '.claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      WORK: /home/runner/psa-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q git curl python3-venv build-essential cmake ninja-build
+
+      - name: Restore tools and signing key
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/psa-build/android-ndk-r27c
+            /home/runner/psa-build/android-sdk
+            /home/runner/psa-build/dotnet
+            /home/runner/psa-build/python-android
+            /home/runner/psa-build/debug.keystore
+          key: arceus-tools-v1
+
+      - name: Signing key from secret
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$WORK"
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$WORK/debug.keystore"; echo "keystore from the KEYSTORE_B64 secret"; fi
+
+      - name: Build
+        env:
+          VERSION: ${{ github.run_number }}
+          VERSION_NAME: x6-${{ github.run_number }}
+          GAME: 01001F5010DFA000
+          PACKAGE: com.x6native.pokemonarceus
+        run: bash scripts/build_apk_pc.sh
+
+      - name: Find the APK
+        id: apk
+        run: |
+          f=$(ls "$WORK"/*.apk | head -1); echo "path=$f" >> "$GITHUB_OUTPUT"; ls -l "$f"
+          sha256sum "$f"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArceusX6Native-build-${{ github.run_number }}
+          path: ${{ steps.apk.outputs.path }}
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" "${{ steps.apk.outputs.path }}" \
+            --title "Arceus X6 Native build ${{ github.run_number }}" \
+            --notes "Build automático do commit ${{ github.sha }}. Teste no POCO X6 Pro (Mali-G615 MC6). Veja o README para as mudanças e como reverter cada uma." \
+            --latest
