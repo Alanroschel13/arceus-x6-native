@@ -896,7 +896,15 @@ static void quality_tier(void) {
     g_qt_tier = tier;
     int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : QT_GALAR;
     const char *la = getenv("DM_LITE_AUTO"); int lite = la && !strcmp(la, "1");
-    struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n); char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
+    struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n);
+    // Arceus X6 Native (from X6 Native, docs/LICOES_MALI_RECOMPS.md 2 and 3): on the Dimensity 8300 / 8350 (Mali-G615 MC6) no eco placement (the debug report of
+    //   12-20 showed the frame's threads on cpu0-3 + 7 at 1.30-1.90 GHz, the game thread 30-40 ms a frame) and narrow barriers between passes that only draw
+    //   (nr_exec.c / gr_vk.c). DM_CPU_ECO=1 / DM_NR_NARROW_BARRIER=0 in env.txt turn them back
+    { char mm[PROP_VALUE_MAX]; size_t k = 0; for (; model[k] && k + 1 < sizeof mm; k++) mm[k] = (char)tolower((unsigned char)model[k]); mm[k] = 0;
+      if (!strncmp(mm, "mt6897", 6) || !strncmp(mm, "mt6896", 6)) {
+          for (int i = 0; i < n; i++) if (!strcmp(q[i].env, "DM_CPU_ECO")) q[i].val = "0";
+          if (n < 24) q[n++] = (struct qt_set){ "DM_NR_NARROW_BARRIER", "1" }; } }
+    char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
     // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, DM_RES_FIXED=1, or a percentage on the 3D render
     //   scale slider, DM_RES_CAP: held exactly). From 12-06 to 12-12 the slider was only auto's ceiling, and players found it did nothing (a phone with room
     //   already ran at 100 %, so lowering it was the only change it could make, and that only at the next drop). Its Auto position keeps the automatic scale;
@@ -2164,6 +2172,23 @@ static void pin_update(void) {
         if (fp) { if (fscanf(fp, "%ld", &cur[c]) != 1) cur[c] = 0; fclose(fp); } }
     // each core by its speed now (cpu_topo.h topo_speed: capacity times the clock it may run at; Galar #442 / #453), not by its clock alone
     topo_speed(cap, cur, fmax, f, 32);
+    // X6 Native: never the little cores for the frame's threads (DM_CPU_NO_LITTLE=0: as before). On the POCO X6 Pro (HyperOS) the A715s' clock limits were held
+    //   low while the game ran, and by speed now the frame went to cores 0-3 (A510) plus the prime core: the replay thread took 30-36 ms a frame outdoors, the
+    //   GPU about 19 ms. The A715s' limits rise with the performance hint's load; the A510s' ceiling cannot. A core under 60 % of the strongest's capacity is left
+    //   out while at least two cores remain
+    { const char *nl = getenv("DM_CPU_NO_LITTLE"); if (!(nl && !strcmp(nl, "0"))) {
+        long mc = 0; int big = 0; for (int c = 0; c < 32; c++) if (cap[c] > mc) mc = cap[c];
+        // a strong core whose clock limit reads 0 (the POCO X6 Pro's cpu4-6: HyperOS hides policy4's scaling_max_freq) is online unless cpuN/online says 0:
+        //   taken at its full capacity, not as a core that is off (build-6 put the frame on cpu0-3 + 7 again for this)
+        if (mc > 0) for (int c = 0; c < 32; c++) if (!f[c] && fmax[c] > 0 && cap[c] * 10 >= mc * 6) {
+            char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/online", c); FILE *fo = fopen(p, "r"); int on = 1;
+            if (fo) { int v; if (fscanf(fo, "%d", &v) == 1) on = v != 0; fclose(fo); }
+            if (on) f[c] = cap[c] * 1000; }
+        if (mc > 0) { for (int c = 0; c < 32; c++) if (f[c] && cap[c] * 10 >= mc * 6) big++;
+            if (big >= 2 && big >= g_pin_n) for (int c = 0; c < 32; c++) if (cap[c] * 10 < mc * 6) f[c] = 0; }
+        static int logged; if (!logged) { logged = 1; char b[400]; size_t a = 0; b[0] = 0;
+            for (int c = 0; c < 32 && a + 40 < sizeof b; c++) if (fmax[c]) a += (size_t)snprintf(b + a, sizeof b - a, " cpu%d cap %ld max %.2f now %.2f GHz;", c, cap[c], fmax[c] / 1e6, cur[c] / 1e6);
+            fprintf(stderr, "[cpu] X6 Native: little cores %s the frame's threads (%d strong cores; DM_CPU_NO_LITTLE=0: as before):%s\n", big >= 2 && big >= g_pin_n ? "left out of" : "kept for", big, b); } } }
     for (int c = 0; c < 32; c++) { if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
     if (!top) return;
     if (eco_want() && top != low) {   // (eco: the next cluster's clock as the top, when it has a core for each thread)
