@@ -1000,7 +1000,13 @@ static int arc_scale(module_t *m, uint64_t lim, int64_t p0, int64_t p1) {
     //   both, a 67 % setting drew at 45 % (0.67 x 0.67). DM_ARC_GAME_SCALE=1: the game's too, as before
     { extern int rsel_native(void) __attribute__((weak)); const char *g = getenv("DM_ARC_GAME_SCALE");
       if (c < 1.0f && rsel_native && rsel_native() && !(g && !strcmp(g, "1"))) { LOG("%s: 3D render scale %.2f left to the native renderer (the game's own stays 1.00)", m->name, (double)c); c = 1.0f; } }
-    memcpy(m->base + cave, code, sizeof code); memcpy(m->base + lit, &c, 4); mod_page_note(m, cave, sizeof code + 4);
+    memcpy(m->base + cave, code, sizeof code); memcpy(m->base + lit, &c, 4);
+    // Arceus X6 Native: the game's own resolution levels held off (DM_ARC_HOLD_SCALE, on unless =0). Its controller drops the 3D buffer to 0.9 x 0.85 ... 0.8 x 0.7
+    //   whenever a frame runs long; on the POCO X6 Pro the GPU's 31-36 ms in Jubilife's dialogue did that, and the player saw the picture go soft for 1-2 fps more
+    //   (report of 12-20). Held, every read gives the value alone (fmul s0, s0, s1 -> fmov s0, s1): the slider's scale, 1.00 on the native renderer
+    { const char *h = getenv("DM_ARC_HOLD_SCALE"); int hold = !(h && !strcmp(h, "0")); uint32_t w; memcpy(&w, m->base + cave + 4 * 27, 4);
+      if (hold && w == 0x1e210800u) { w = 0x1e204020u; memcpy(m->base + cave + 4 * 27, &w, 4); LOG("%s: the game's own resolution levels held off: the 3D buffer stays at %.2f (DM_ARC_HOLD_SCALE=0: the game's levels as before)", m->name, (double)c); } }
+    mod_page_note(m, cave, sizeof code + 4);
     for (unsigned i = 0; i < 8; i++) { memcpy(m->base + S[i].off, &S[i].call, 4); mod_page_note(m, S[i].off, 4); }
     g_arc_scale_lit = (volatile uint32_t *)(void *)(m->base + lit);
     LOG("%s: 3D render scale for Legends: Arceus 1.1.1: %.2f on the game's own (8 reads of 3DBufferWidthScale / HeightScale; the slider changes it live)", m->name, (double)c);
