@@ -203,18 +203,27 @@ public final class SetupActivity extends Activity {
     // The setup screen, in the launcher's look: what a player sees first after installing. Three numbered steps (game files, keys, set up), then Play once the game is
     //   set up; the rest (which game, save data, the home screen shortcut, the graphics driver) under them, the driver folded away until asked for
     private float dp;
-    private LinearLayout more, saveBox; private Button clear, anyway, report; private volatile boolean offerAnyway;
+    private LinearLayout more, saveBox, stepsBox, presetBox; private TextView stepsToggle; private boolean stepsOpen; private Button clear, anyway, report; private volatile boolean offerAnyway;
     private void setupScreen(boolean official) {
         dp = getResources().getDisplayMetrics().density;
         if (getActionBar() != null) getActionBar().hide();
-        boolean first = readyGames().isEmpty(), many = GameSettings.games(this).size() > 1; int acc = accent(game()[0]);
-        getWindow().setStatusBarColor(0xFF0B0C10); getWindow().setNavigationBarColor(0xFF0B0C10);
+        boolean first = readyGames().isEmpty(), many = GameSettings.games(this).size() > 1; int acc = GameMenu.BRAND;   // (build-24, as Galar X6 Native: the app's own accent, not the game's)
+        getWindow().setStatusBarColor(0xFF0B0D11); getWindow().setNavigationBarColor(0xFF0B0D11);
         restoreImported(); restoreFiles();
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(px(20), px(28), px(20), px(28));
+        // build-24: the app's bar (its mark, its name, the build), then the game's cover (icon.jpg from the player's own dump) across the screen
+        { LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+          top.addView(GameMenu.mark(this, 36), new LinearLayout.LayoutParams(px(36), px(36)));
+          LinearLayout tn = new LinearLayout(this); tn.setOrientation(LinearLayout.VERTICAL); tn.setPadding(px(10), 0, 0, 0);
+          text(tn, "Arceus X6 Native", 17, 0xFFF1F3F6, true);
+          String vn; try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { vn = ""; }
+          text(tn, vn == null ? "" : vn.replace("scarlet-x6-", "build-"), 12, 0xFF9AA3B2, false);
+          top.addView(tn, new LinearLayout.LayoutParams(0, -2, 1));
+          LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2); tl.bottomMargin = px(16); root.addView(top, tl); }
         logo = new ImageView(this); logo.setVisibility(android.view.View.GONE); logo.setScaleType(ImageView.ScaleType.CENTER_CROP); logo.setClipToOutline(true);
-        android.graphics.drawable.GradientDrawable lc = new android.graphics.drawable.GradientDrawable(); lc.setCornerRadius(18 * dp); logo.setBackground(lc);
-        root.addView(logo, new LinearLayout.LayoutParams(px(112), px(112)));
+        android.graphics.drawable.GradientDrawable lc = new android.graphics.drawable.GradientDrawable(); lc.setCornerRadius(18 * dp); lc.setColor(0xFF1C2230); logo.setBackground(lc);
+        root.addView(logo, new LinearLayout.LayoutParams(-1, px(170)));
         // the first start: the app's name and the games it runs; later, the game this screen sets up
         TextView title = text(root, first && many ? getApplicationInfo().loadLabel(getPackageManager()).toString() : gameName(), 26, 0xFFF2F3F5, true); title.setGravity(Gravity.CENTER);
         title.setPadding(0, px(10), 0, 0);
@@ -223,26 +232,37 @@ public final class SetupActivity extends Activity {
                                            + "\n" + T.t(this, "No game files or keys come with this app; yours never leave the phone.")
                                          : T.t(this, "Set the game up from your own dump. No game files or keys come with this app; yours never leave the phone."), 14, 0xFFA9AFBA, false);
         note.setGravity(Gravity.CENTER); note.setPadding(0, px(6), 0, px(6));
-        // the author, linked to the official page (a copy uploaded elsewhere keeps it unless the APK is changed, and a changed APK says "Unofficial build" above)
-        TextView by = text(root, "SimipoB", 13, acc, false); by.setGravity(Gravity.CENTER); by.setPadding(0, 0, 0, px(6));
-        by.setPaintFlags(by.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-        by.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/simipoB/Galar-Native-Android"))); } catch (Exception e) { } });
-        LinearLayout c1 = card(root, "1", T.t(this, "Your game files"), acc);
+        // (build-24: the upstream author's byline left out of this fork; the credits and licence are in ☰ → Sistema → Sobre)
+        // build-24: Play right under the game, then the picture presets and the phone's status; the three setup steps fold away once the game is set up
+        play = pill(root, T.t(this, "Play"), acc, GameMenu.ON_BRAND, v -> { if (pendingWork(this, gameDir())) startCaptures(); else startGame(); }); play.setTextSize(19);   // (as a start would: shaders captured last time first)
+        { LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) play.getLayoutParams(); pl.topMargin = px(12); pl.height = px(56);
+          android.graphics.drawable.GradientDrawable pd = new android.graphics.drawable.GradientDrawable(); pd.setCornerRadius(16 * dp); pd.setColor(acc); play.setBackground(pd); }
+        presetBox = new LinearLayout(this); presetBox.setOrientation(LinearLayout.VERTICAL); root.addView(presetBox, new LinearLayout.LayoutParams(-1, -2)); presets();
+        String soc = android.os.Build.SOC_MODEL == null ? "" : android.os.Build.SOC_MODEL.toUpperCase(java.util.Locale.ROOT);
+        if (soc.startsWith("MT6897") || soc.startsWith("MT6896")) { LinearLayout cx = card(root, null, "Otimizado para POCO X6 Pro", acc);
+            text(cx, "Mali-G615 · núcleos fortes · envio em partes · ativo", 13, 0xFF9AA3B2, false); }
+        stepsToggle = text(root, "Arquivos do jogo e chaves  ›", 15, 0xFFF1F3F6, true); stepsToggle.setGravity(Gravity.CENTER_VERTICAL);
+        stepsToggle.setPadding(px(16), 0, px(16), 0); stepsToggle.setMinHeight(px(52));
+        { android.graphics.drawable.GradientDrawable sb = new android.graphics.drawable.GradientDrawable(); sb.setColor(0xFF14171D); sb.setCornerRadius(16 * dp); sb.setStroke(px(1), 0xFF262B35); stepsToggle.setBackground(sb);
+          ((LinearLayout.LayoutParams) stepsToggle.getLayoutParams()).topMargin = px(12); }
+        stepsToggle.setOnClickListener(v -> { stepsOpen = true; refresh(); });
+        stepsBox = new LinearLayout(this); stepsBox.setOrientation(LinearLayout.VERTICAL); root.addView(stepsBox, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout c1 = card(stepsBox, "1", T.t(this, "Your game files"), acc);
         text(c1, T.t(this, "The base game (.nsp or .xci), the %s update and any DLC. You can choose them all at once.", GameSettings.version(this)), 13, 0xFFA9AFBA, false);
         gameText = text(c1, "", 14, 0xFFF2F3F5, false); gameText.setPadding(0, px(8), 0, px(8));
         text(c1, T.t(this, "A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys."), 13, 0xFFA9AFBA, false);
-        LinearLayout r1 = hrow(c1); pill(r1, T.t(this, "Choose game files"), acc, 0xFFFFFFFF, v -> pick(PICK_GAME, true));
+        LinearLayout r1 = hrow(c1); pill(r1, T.t(this, "Choose game files"), acc, GameMenu.ON_BRAND, v -> pick(PICK_GAME, true));
         if (installedApp() != null) {   // the game already on the phone in another app (the PC-built Legends: Arceus app): no dump or keys needed
             text(c1, T.t(this, "Or use the game from the %s app already on this phone (no dump or keys needed):", gameName()), 13, 0xFFA9AFBA, false);
-            pill(hrow(c1), T.t(this, "Set up from the installed app"), acc, 0xFFFFFFFF, v -> startSetupFromApp()); }
+            pill(hrow(c1), T.t(this, "Set up from the installed app"), acc, GameMenu.ON_BRAND, v -> startSetupFromApp()); }
         clear = pill(r1, T.t(this, "Clear"), 0xFF2A2E37, 0xFFC4C9D2, v -> clearGames());
-        LinearLayout c2 = card(root, "2", T.t(this, "Your keys"), acc);
+        LinearLayout c2 = card(stepsBox, "2", T.t(this, "Your keys"), acc);
         text(c2, T.t(this, "prod.keys from your own Switch (and title.keys if your dump needs it)."), 13, 0xFFA9AFBA, false);
         keysText = text(c2, "", 14, 0xFFF2F3F5, false); keysText.setPadding(0, px(8), 0, px(8));
-        pill(c2, T.t(this, "Choose keys"), acc, 0xFFFFFFFF, v -> pick(PICK_KEYS, true));
-        LinearLayout c3 = card(root, "3", T.t(this, "Set up"), acc);
+        pill(c2, T.t(this, "Choose keys"), acc, GameMenu.ON_BRAND, v -> pick(PICK_KEYS, true));
+        LinearLayout c3 = card(stepsBox, "3", T.t(this, "Set up"), acc);
         text(c3, T.t(this, "This takes a long time on a phone: keep this screen open, ideally plugged in."), 13, 0xFFA9AFBA, false);
-        setup = pill(c3, first ? T.t(this, "Set up the game") : T.t(this, "Set up again"), acc, 0xFFFFFFFF, v -> startSetup(false));
+        setup = pill(c3, first ? T.t(this, "Set up the game") : T.t(this, "Set up again"), acc, GameMenu.ON_BRAND, v -> startSetup(false));
         ((LinearLayout.LayoutParams) setup.getLayoutParams()).topMargin = px(10);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(600); bar.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
         c3.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -254,8 +274,7 @@ public final class SetupActivity extends Activity {
         // a failed setup: the debug report one tap away (its log is in setup_work, which Android 11+ file managers cannot open)
         report = pill(c3, T.t(this, "Make a debug report"), 0xFF2A2E37, 0xFFF2F3F5, v -> DebugBundle.run(this));
         ((LinearLayout.LayoutParams) report.getLayoutParams()).topMargin = px(8); report.setVisibility(android.view.View.GONE);
-        play = pill(root, T.t(this, "Play"), acc, 0xFFFFFFFF, v -> { if (pendingWork(this, gameDir())) startCaptures(); else startGame(); }); play.setTextSize(18);   // (as a start would: shaders captured last time first)
-        ((LinearLayout.LayoutParams) play.getLayoutParams()).topMargin = px(16);
+        // (build-24: Play is made above, under the game)
         // the rest
         more = new LinearLayout(this); more.setOrientation(LinearLayout.VERTICAL); root.addView(more, new LinearLayout.LayoutParams(-1, -2));
         if (many && !first) {   // the game switcher: each game has its own setup, saves, settings and mods (setup itself goes by what the files are)
@@ -304,9 +323,26 @@ public final class SetupActivity extends Activity {
         TextView sn = text(more, T.t(this, "Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second."), 13, 0xFF8A909B, false);
         sn.setPadding(px(4), px(16), px(4), 0);
         ScrollView sv = new ScrollView(this); sv.setFillViewport(true); sv.addView(root);
-        sv.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { mix(acc, 0xFF0B0C10, 0.8f), 0xFF0B0C10, 0xFF0B0C10 }));
+        sv.setBackgroundColor(0xFF0B0D11);   // (build-24, as Galar X6 Native: one flat graphite ground)
         setContentView(sv);
         refresh(); gameIcon();
+    }
+    // build-24: the picture presets of ☰ → Início (GameMenu.PRESETS), here too: written to the settings, from the next start of the game
+    private void presets() {
+        presetBox.removeAllViews();
+        TextView h = text(presetBox, "QUALIDADE DA IMAGEM", 12, 0xFFC9CFD9, true); h.setLetterSpacing(0.06f); h.setPadding(px(4), px(18), 0, px(8));
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(px(4), px(4), px(4), px(4));
+        android.graphics.drawable.GradientDrawable rb = new android.graphics.drawable.GradientDrawable(); rb.setColor(0xFF14171D); rb.setCornerRadius(14 * dp); rb.setStroke(px(1), 0xFF262B35); row.setBackground(rb);
+        presetBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        int cur = -1; for (int i = 0; i < GameMenu.PRESETS.length && cur < 0; i++) { boolean all = true;
+            for (int k = 2; k + 1 < GameMenu.PRESETS[i].length; k += 2) if (!GameSettings.get(this, GameMenu.PRESETS[i][k]).equals(GameMenu.PRESETS[i][k + 1])) { all = false; break; }
+            if (all) cur = i; }
+        for (int i = 0; i < GameMenu.PRESETS.length; i++) { final int n = i; boolean on = i == cur;
+            TextView b = new TextView(this); b.setText(GameMenu.PRESETS[i][0]); b.setTextSize(14); b.setGravity(Gravity.CENTER); b.setMinHeight(px(44));
+            b.setTextColor(on ? 0xFFF1F3F6 : 0xFFC9CFD9); if (on) b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (on) { android.graphics.drawable.GradientDrawable ob = new android.graphics.drawable.GradientDrawable(); ob.setColor(0xFF252A34); ob.setCornerRadius(10 * dp); b.setBackground(ob); }
+            b.setOnClickListener(v -> { for (int k = 2; k + 1 < GameMenu.PRESETS[n].length; k += 2) GameSettings.set(this, GameMenu.PRESETS[n][k], GameMenu.PRESETS[n][k + 1]); presets(); });
+            row.addView(b, new LinearLayout.LayoutParams(0, -2, 1)); }
     }
     private int px(float v) { return (int) (v * dp); }
     private String gamesNamed() { List<String> n = new ArrayList<>(); for (String[] g : GameSettings.games(this)) n.add(g[1]); return String.join(" " + T.t(this, "or") + " ", n); }
@@ -320,10 +356,10 @@ public final class SetupActivity extends Activity {
     // a step: a rounded panel with its number in the game's colour, and its title
     private LinearLayout card(LinearLayout parent, String num, String title, int acc) {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(px(16), px(14), px(16), px(16));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(0xE61C1F26); bg.setCornerRadius(18 * dp); bg.setStroke(px(1), 0x33FFFFFF);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(0xFF14171D); bg.setCornerRadius(18 * dp); bg.setStroke(px(1), 0xFF262B35);
         c.setBackground(bg);
         LinearLayout h = new LinearLayout(this); h.setOrientation(LinearLayout.HORIZONTAL); h.setGravity(Gravity.CENTER_VERTICAL); h.setPadding(0, 0, 0, px(6));
-        if (num != null) { TextView n = new TextView(this); n.setText(num); n.setTextSize(14); n.setTextColor(0xFFFFFFFF); n.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); n.setGravity(Gravity.CENTER);
+        if (num != null) { TextView n = new TextView(this); n.setText(num); n.setTextSize(14); n.setTextColor(GameMenu.ON_BRAND); n.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); n.setGravity(Gravity.CENTER);
             android.graphics.drawable.GradientDrawable nb = new android.graphics.drawable.GradientDrawable(); nb.setShape(android.graphics.drawable.GradientDrawable.OVAL); nb.setColor(acc); n.setBackground(nb);
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(px(26), px(26)); nl.rightMargin = px(10); h.addView(n, nl); }
         TextView t = new TextView(this); t.setText(title); t.setTextSize(17); t.setTextColor(0xFFF2F3F5); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); h.addView(t);
@@ -489,6 +525,9 @@ public final class SetupActivity extends Activity {
                               : nupOnly() ? T.t(this, "not needed for a .nup file") : T.t(this, "none chosen"));
         on(setup, !running && (keys || nupOnly()) && !games.isEmpty()); on(play, !running && ready()); on(clear, !running && !games.isEmpty());
         play.setVisibility(ready() ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (stepsBox != null) { boolean show = !ready() || running || stepsOpen;   // (build-24: folded once the game is set up; open while a setup or a shader update runs)
+            stepsBox.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE); stepsToggle.setVisibility(show ? android.view.View.GONE : android.view.View.VISIBLE);
+            if (presetBox != null) presetBox.setVisibility(ready() ? android.view.View.VISIBLE : android.view.View.GONE); }
         on(saveExport, !running && setUp()); on(saveImport, !running && setUp());
         { File r = GameSettings.root(this); int n = Profiles.list(r).size();
           playerText.setText(T.t(this, "Player: %s", Profiles.currentName(r)));
@@ -908,6 +947,7 @@ public final class SetupActivity extends Activity {
     //   started again with --resume, up to 3 times, with half the workers each time; the setup goes on from the translation (setup_game.py resume.json)
     private int resumes, workerCap;
     private void runFullSetup(List<String> cmd) {
+        stepsOpen = true; if (stepsBox != null) refresh();   // (build-24: the steps unfold, so the progress shows)
         askNotify();
         runSetup(cmd, err -> {
             if (err != null && err.contains("(137)") && resumes < 3) {

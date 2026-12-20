@@ -23,8 +23,12 @@ final class BuildSigner {
         } catch (Exception e) { return ""; }
     }
     // official only when every signer is the release key (an APK with an extra signer is not one of ours either)
+    // Scarlet Native X6 Pro: its builds are signed with this fork's own key (GitHub Actions), never the upstream release key, so the upstream check would call
+    //   every one of them unofficial and warn the player at each start. Any signed build of this package is this fork's own
+    static final boolean FORK = true;
     static boolean official(String[] digests) {
         if (digests == null || digests.length == 0) return false;
+        if (FORK) return true;
         for (String d : digests) if (!RELEASE_CERT.equalsIgnoreCase(d)) return false;
         return true;
     }

@@ -54,7 +54,10 @@ final class AppUpdater {
 
     // "v0.96", "0.96", "v1.0.2" → {0, 96, 0}; anything else (v0.95-pre, mali-test-1) is no version to update to
     private static final Pattern VER = Pattern.compile("v?(\\d{1,5})\\.(\\d{1,5})(?:\\.(\\d{1,5}))?");
+    // Arceus X6 Native (as Scarlet Native X6 Pro): its releases are tagged build-<n> and its versionName is x6-<n> (the same GitHub Actions run number): {n, 0, 0}
+    private static final Pattern FORK_VER = Pattern.compile("(?:build|x6|scarlet-x6)-(\\d{1,7})");
     static int[] version(String s) {
+        Matcher f = FORK_VER.matcher(s == null ? "" : s.trim()); if (f.matches()) return new int[] { Integer.parseInt(f.group(1)), 0, 0 };
         Matcher m = VER.matcher(s == null ? "" : s.trim()); if (!m.matches()) return null;
         return new int[] { Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), m.group(3) == null ? 0 : Integer.parseInt(m.group(3)) };
     }

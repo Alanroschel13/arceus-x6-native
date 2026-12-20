@@ -7,9 +7,9 @@ program_id	01001F5010DFA000
 
 # ---- App ----
 # the app's name when it runs this game, where its official releases are, and its icon: the ball's top colour and the ground (build_apk.py)
-app_repo	github.com/simipoB/Arceus-Native-Android
+app_repo	github.com/Alanroschel13/arceus-x6-native
 app_icon	d9b45a 151b2b
-app_name	Arceus Native
+app_name	Arceus X6 Native
 name	Pokémon Legends: Arceus
 ipa	PokMonLegendsArceus.ipa
 app_category	public.app-category.games

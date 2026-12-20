@@ -71,10 +71,17 @@ public final class GameMenu {
     }   // lsfg_import.cpp: null when done, else why not
 
     // ---------- look ----------
-    private static final int BG = 0xF0121419, CARD = 0xFF1C1F26, CARD_LINE = 0xFF2A2E37, TEXT = 0xFFF2F3F5, SUB = 0xFF9AA0AB, CHIP = 0xFF262A33, WARN = 0xFFFFB74D;
-    private static int accent(Activity a) {   // the game's colour: Sword blue, Shield magenta, Violet purple, Scarlet red, Legends: Arceus gold
-        String id = GameSettings.game(a)[0].toUpperCase(java.util.Locale.ROOT);
-        return id.startsWith("0100ABF") ? 0xFF2E9BFF : id.startsWith("01008DB") ? 0xFFE0306E : id.startsWith("01008F6") ? 0xFF9B5CFF : id.startsWith("0100A3D") ? 0xFFFF4D3D : id.startsWith("01001F5") ? 0xFFD9B45A : 0xFF3DDC97;
+    // Scarlet Native X6 Pro (build-24, as Galar X6 Native's build-22): the app's own look: graphite, one electric cyan accent (BRAND) with dark text on it (ON_BRAND)
+    static final int BRAND = 0xFF4FD1FF, ON_BRAND = 0xFF0B0D11;
+    private static final int BG = 0xF60B0D11, CARD = 0xFF14171D, CARD_LINE = 0xFF262B35, TEXT = 0xFFF1F3F6, SUB = 0xFF9AA3B2, CHIP = 0xFF1C2028, WARN = 0xFFFFB547, RAIL_ON = 0xFF1C2230;
+    private static int accent(Activity a) { return BRAND; }   // (was the game's colour: the app has one identity now)
+    // the app's mark: a rounded graphite square with "X6", the X in the accent
+    static TextView mark(android.content.Context c, float sizeDp) {
+        float d = c.getResources().getDisplayMetrics().density; TextView m = new TextView(c);
+        android.text.SpannableString ss = new android.text.SpannableString("X6"); ss.setSpan(new android.text.style.ForegroundColorSpan(BRAND), 0, 1, 0); ss.setSpan(new android.text.style.ForegroundColorSpan(0xFFF1F3F6), 1, 2, 0);
+        m.setText(ss); m.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD)); m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sizeDp * d * 0.42f); m.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(); g.setColor(0xFF14171D); g.setCornerRadius(sizeDp * d * 0.28f); g.setStroke(Math.max(1, Math.round(d)), 0xFF2A303B); m.setBackground(g);
+        m.setIncludeFontPadding(false); return m;
     }
     private static int dp(Activity a, float v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
     private static GradientDrawable round(int color, float r, int stroke, int strokeColor) {
@@ -87,10 +94,12 @@ public final class GameMenu {
     private static boolean za(Activity a) { return "0100F43008C44000".equalsIgnoreCase(GameSettings.game(a)[0]); }   // Pokémon Legends: Z-A (Lumiose Native; this file is the same in every app)
 
     // ---------- the panel ----------
-    private static Dialog dlg; private static Activity act; private static LinearLayout rail, body; private static ScrollView scroll; private static TextView status;
+    private static android.widget.PopupWindow dlg; private static Activity act; private static LinearLayout rail, body; private static ScrollView scroll; private static TextView status;
     private static String page = "quick"; private static final Set<String> RESTART = new HashSet<>();   // settings changed that apply from the next start
-    private static final String[][] TABS = { { "quick", "Quick" }, { "display", "Display" }, { "perf", "Performance" }, { "controls", "Controls" }, { "mods", "Mods" }, { "cheats", "Cheats" }, { "saves", "Saves" },
-                                             { "online", "Online" }, { "system", "System" }, { "about", "About" } };
+    // Scarlet Native X6 Pro (as Galar X6 Native): the tabs a player uses first at the top; tests, diagnostics and bug reports in their own tab (Avançado) instead of mixed into Sistema
+    // build-24: seven tabs, as Galar X6 Native's build-22; Mods and Cheats under Extras, Online, Avançado and Sobre under Sistema (each page as before, reached from its hub)
+    private static final String[][] TABS = { { "quick", "Início" }, { "display", "Imagem" }, { "perf", "Desempenho" }, { "controls", "Controles" }, { "saves", "Saves" },
+                                             { "extras", "Extras" }, { "system", "Sistema" } };
 
     // android_main.c: what 0 = the menu, 1 = the controller buttons
     public static void show(Activity a, int what) { a.runOnUiThread(() -> open(a, what == 1 ? "remap" : null)); }
@@ -98,15 +107,17 @@ public final class GameMenu {
     private static void open(Activity a, String start) {
         if (dlg != null && dlg.isShowing()) { if (start != null) go(start); return; }
         act = a; if (start != null) page = start; else if (page.equals("remap") || page.equals("driver") || page.equals("order")) page = "display";
-        Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         int sw = a.getResources().getDisplayMetrics().widthPixels, sh = a.getResources().getDisplayMetrics().heightPixels;
+        final android.widget.PopupWindow[] dref = new android.widget.PopupWindow[1];
         LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable pbg = new GradientDrawable(); pbg.setColor(BG); pbg.setCornerRadii(new float[] { dp(a, 22), dp(a, 22), 0, 0, 0, 0, dp(a, 22), dp(a, 22) }); panel.setBackground(pbg);
         // header: the game, a close button
         LinearLayout head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(dp(a, 20), dp(a, 14), dp(a, 12), dp(a, 8));
-        View dot = new View(a); dot.setBackground(round(accent(a), dp(a, 6), 0, 0)); head.addView(dot, new LinearLayout.LayoutParams(dp(a, 10), dp(a, 10)));
-        TextView title = text(a, GameSettings.game(a)[1], 19, TEXT, true); title.setPadding(dp(a, 10), 0, 0, 0); head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView close = text(a, "✕", 20, SUB, false); close.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6)); close.setOnClickListener(v -> d.dismiss()); head.addView(close);
+        head.addView(mark(a, 30), new LinearLayout.LayoutParams(dp(a, 30), dp(a, 30)));
+        LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); names.setPadding(dp(a, 10), 0, 0, 0);
+        TextView title = text(a, "Arceus X6 Native", 17, TEXT, true); names.addView(title);
+        names.addView(text(a, GameSettings.game(a)[1], 12, SUB, false)); head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = text(a, "✕", 20, SUB, false); close.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6)); close.setOnClickListener(v -> { if (dref[0] != null) dref[0].dismiss(); }); head.addView(close);
         panel.addView(head);
         LinearLayout mid = new LinearLayout(a); mid.setOrientation(LinearLayout.HORIZONTAL);
         rail = new LinearLayout(a); rail.setOrientation(LinearLayout.VERTICAL); rail.setPadding(dp(a, 10), dp(a, 4), dp(a, 6), dp(a, 10));
@@ -115,17 +126,58 @@ public final class GameMenu {
         scroll.addView(body); mid.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
         panel.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text(a, "", 13, SUB, false); status.setPadding(dp(a, 20), dp(a, 6), dp(a, 20), dp(a, 12)); status.setVisibility(View.GONE); panel.addView(status);
-        d.setContentView(panel);
-        Window w = d.getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        w.setLayout(Math.min(sw, Math.max(dp(a, 560), (int) (sw * 0.6f))), sh); w.setGravity(Gravity.END | Gravity.FILL_VERTICAL);
-        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.45f);
-        w.setWindowAnimations(android.R.style.Animation_InputMethod);   // (slides in from the edge)
-        hideBars(w);
-        d.setOnKeyListener((x, kc, e) -> remapKey(kc, e));
-        d.setOnDismissListener(x -> { dlg = null; RESTART.clear(); capture = null; });
-        dlg = d; d.show(); hideBars(w);
+        // Scarlet Native X6 Pro: the menu is a sub-window of the game's own window (a PopupWindow, as the fps line), not a Dialog of its own. A Dialog's window was
+        //   drawn by Android's OpenGL renderer, and opening it over the running game closed the app in Arm's driver (libGLES_mali.so+0xa177bc on the RenderThread,
+        //   builds 10-22, also with FLAG_HARDWARE_ACCELERATED cleared). GameActivity is hardwareAccelerated="false" and its sub-windows inherit that: the menu is
+        //   drawn by the CPU and never reaches the GL driver. The dim behind and the slide-in stay; a tap on the dim closes it, as before
+        android.widget.FrameLayout root = new android.widget.FrameLayout(a); root.setBackgroundColor(0x73000000);
+        root.setOnClickListener(v -> { if (dref[0] != null) dref[0].dismiss(); }); panel.setClickable(true);
+        android.widget.FrameLayout.LayoutParams plp = new android.widget.FrameLayout.LayoutParams(Math.min(sw, Math.max(dp(a, 560), (int) (sw * 0.6f))), -1, Gravity.END);
+        root.addView(panel, plp);
+        android.widget.PopupWindow d = new android.widget.PopupWindow(root, -1, -1, true); dref[0] = d;
+        d.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); d.setClippingEnabled(false); d.setAnimationStyle(android.R.style.Animation_InputMethod);
+        root.setFocusableInTouchMode(true);
+        root.setOnKeyListener((v, kc, e) -> remapKey(kc, e));
+        softWindow(null, root); hideBarsView(root);
+        d.setOnDismissListener(() -> { dlg = null; RESTART.clear(); capture = null; });
+        dlg = d; d.showAtLocation(a.getWindow().getDecorView(), Gravity.NO_GRAVITY, 0, 0); root.requestFocus();
         go(page);
+    }
+    // Scarlet Native X6 Pro build-27: the menu closed the game in eglCreateContext (rep27: libGLES_mali.so+0xa177bc under eglCreateContext on the RenderThread).
+    //   Android's own UI renderer (HWUI) keeps one OpenGL context for the app's windows; once the setup screen is gone it lets that context go, and opening the menu
+    //   over the running game made it create a new one, which Arm's driver r44p1 does not survive while the game's Vulkan work runs (on the setup screen it did).
+    //   A 1-pixel hardware-drawn window, added when the game starts and kept for the whole game, holds that context alive: the menu then only draws, never creates it
+    private static View keep;
+    public static void keepAlive(Activity a) {
+        if (keep != null && keep.isAttachedToWindow()) return;
+        try {
+            View v = new View(a); v.setBackgroundColor(0x01000000);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.START; lp.x = 0; lp.y = 0; lp.token = a.getWindow().getDecorView().getWindowToken(); lp.setTitle("x6-keep");
+            if (lp.token == null) return;
+            a.getWindowManager().addView(v, lp); keep = v;
+            android.util.Log.i("nxnative", "[x6] janela viva: contexto do HWUI mantido");
+        } catch (Throwable e) { android.util.Log.w("nxnative", "[x6] janela viva falhou: " + e); }
+    }
+    public static void keepDrop(Activity a) {
+        if (keep == null) return;
+        try { a.getWindowManager().removeViewImmediate(keep); } catch (Throwable e) { }
+        keep = null;
+    }
+    // Scarlet Native X6 Pro: the menu's windows drawn by the CPU, not by Android's OpenGL renderer. On the POCO X6 Pro (Arm's driver r44p1) opening the menu over the
+    //   game closed the app in libGLES_mali.so+0xa177bc on the RenderThread (builds 10, 18, 19, 21: a bad pointer inside Arm's GL driver while the game's Vulkan work
+    //   ran), a crash the app cannot fix in the driver. A window without FLAG_HARDWARE_ACCELERATED is drawn in software, so the menu never touches the GL driver
+    //   (cleared before show(): ViewRootImpl reads it when the window is added); its views as software layers too
+    private static void softWindow(Window w, View root) {
+        try { if (w != null) w.clearFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED); } catch (Throwable e) { }
+        try { if (root != null) root.setLayerType(View.LAYER_TYPE_SOFTWARE, null); } catch (Throwable e) { }
+    }
+    @SuppressWarnings("deprecation")
+    private static void hideBarsView(View v) {   // (the menu's sub-window: the game stays full screen behind it)
+        v.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
     @SuppressWarnings("deprecation")
     private static void hideBars(Window w) {   // the game stays full screen behind the panel (Immersive.java's flags on the panel's own window)
@@ -139,11 +191,12 @@ public final class GameMenu {
     private static void go(String p) {
         page = p; Activity a = act; if (a == null || body == null) return;
         rail.removeAllViews();
-        String top = p.equals("remap") ? "controls" : p.equals("backups") || p.equals("files") ? "saves" : p.equals("driver") ? "system" : p.equals("order") ? "mods" : p.equals("cheatadd") ? "cheats" : p;
+        String top = p.equals("remap") ? "controls" : p.equals("backups") || p.equals("files") ? "saves" : p.equals("driver") || p.equals("online") || p.equals("advanced") || p.equals("about") ? "system"
+                   : p.equals("order") || p.equals("mods") || p.equals("cheats") || p.equals("cheatadd") ? "extras" : p;
         for (String[] tb : TABS) {
             boolean on = tb[0].equals(top);
             TextView r = text(a, t(a, tb[1]), 15, on ? TEXT : SUB, on); r.setPadding(dp(a, 14), dp(a, 11), dp(a, 10), dp(a, 11));
-            r.setBackground(on ? round((accent(a) & 0x00FFFFFF) | 0x38000000, dp(a, 12), 0, 0) : null);
+            r.setBackground(on ? round(RAIL_ON, dp(a, 12), 0, 0) : null); if (on) r.setTextColor(TEXT);
             r.setOnClickListener(v -> { say(""); capture = null; go(tb[0]); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(a, 4); rail.addView(r, lp);
         }
@@ -165,8 +218,22 @@ public final class GameMenu {
             case "online": online(a); break;
             case "driver": driver(a); break;
             case "about": about(a); break;
-            default: system(a);
+            case "advanced": advanced(a); break;
+            case "extras": extras(a); break;
+            default: systemHub(a); system(a);
         }
+    }
+    // build-24: the hubs of the merged tabs
+    private static void extras(Activity a) {
+        heading(a, "Extras");
+        action(a, "Mods", "Ligue ou desligue mods, escolha a ordem e adicione novos.", () -> go("mods"));
+        action(a, "Cheats", "Códigos de trapaça deste jogo, um a um.", () -> go("cheats"));
+    }
+    private static void systemHub(Activity a) {
+        heading(a, "Mais");
+        action(a, "Online", "Jogo local e pela internet: com quem e como você joga.", () -> go("online"));
+        action(a, "Avançado", "Testes, diagnóstico e relatórios de erro.", () -> go("advanced"));
+        action(a, "Sobre", "Versão, atualizações, créditos e licenças.", () -> go("about"));
     }
     private static void redraw() { int y = scroll.getScrollY(); go(page); scroll.post(() -> scroll.scrollTo(0, y)); }   // (the same page, kept where it was scrolled)
 
@@ -186,7 +253,7 @@ public final class GameMenu {
         c.addView(r); return r;
     }
     private static TextView pill(Activity a, String label, boolean on) {
-        TextView p = text(a, label, 13, on ? Color.WHITE : SUB, true); p.setPadding(dp(a, 14), dp(a, 5), dp(a, 14), dp(a, 5));
+        TextView p = text(a, label, 13, on ? ON_BRAND : SUB, true); p.setPadding(dp(a, 14), dp(a, 5), dp(a, 14), dp(a, 5));
         p.setBackground(on ? round(accent(a), dp(a, 14), 0, 0) : round(CHIP, dp(a, 14), 1, CARD_LINE)); return p;
     }
     // a choice: { value, chip label, what it does }; the chosen one's line under the chips. Applied at once when the engine can (nativeSetting), else tagged "Applies next start"
@@ -199,7 +266,7 @@ public final class GameMenu {
         boolean found = false; for (String[] o : opts) if (o[0].equals(cur)) found = true;
         for (String[] o : opts) {
             boolean on = o[0].equals(cur) || (!found && o == opts[0]);
-            TextView ch = text(a, o[1], 14, on ? Color.WHITE : TEXT, on); ch.setPadding(dp(a, 16), dp(a, 8), dp(a, 16), dp(a, 8));
+            TextView ch = text(a, o[1], 14, on ? ON_BRAND : TEXT, on); ch.setPadding(dp(a, 16), dp(a, 8), dp(a, 16), dp(a, 8));
             ch.setBackground(on ? round(accent(a), dp(a, 18), 0, 0) : round(CHIP, dp(a, 18), 1, CARD_LINE));
             ch.setOnClickListener(v -> { if (!o[0].equals(GameSettings.get(a, key))) set(a, key, o[0]); redraw(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(a, 8); chips.addView(ch, lp);
@@ -249,7 +316,7 @@ public final class GameMenu {
     }
     private static void note(Activity a, String s) { TextView n = text(a, s, 13, SUB, false); n.setPadding(dp(a, 6), dp(a, 2), dp(a, 6), dp(a, 10)); body.addView(n); }
     private static TextView button(Activity a, LinearLayout parent, String label, boolean primary, Runnable r) {
-        TextView b = text(a, label, 14, primary ? Color.WHITE : TEXT, true); b.setGravity(Gravity.CENTER); b.setPadding(dp(a, 16), dp(a, 9), dp(a, 16), dp(a, 9));
+        TextView b = text(a, label, 14, primary ? ON_BRAND : TEXT, true); b.setGravity(Gravity.CENTER); b.setPadding(dp(a, 16), dp(a, 9), dp(a, 16), dp(a, 9));
         b.setBackground(primary ? round(accent(a), dp(a, 18), 0, 0) : round(CHIP, dp(a, 18), 1, CARD_LINE)); b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(a, 8); lp.topMargin = dp(a, 8); parent.addView(b, lp); return b;
     }
@@ -320,6 +387,13 @@ public final class GameMenu {
         try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
         android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show();
     }
+    // X6 Native: the calibration dropped (calibration.txt: the tier it chose), so the chip's own tier comes back at the next start (android_main.c calib_apply)
+    private static boolean uncalibrate(Activity a) {
+        File d = GameSettings.dir(a); new File(d, "calibrate.req").delete(); new File(d, "calibrate.done").delete();
+        boolean had = new File(d, "calibration.txt").delete();
+        if (had) say("Calibração desfeita: reinicie o jogo para voltar à qualidade normal.");
+        return had;
+    }
     private static String calibSub(Activity a) { return t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."); }
 
     // ---------- the pages ----------
@@ -346,10 +420,6 @@ public final class GameMenu {
             { "light", t(a, "Light"), t(a, "Light: jagged, shimmering edges softened a little") },
             { "strong", t(a, "Strong"), t(a, "Strong: the least shimmer on grass, fences and hair; the picture is softer") } });
         note(a, t(a, "Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening."));
-        // Steady picture (DM_STEADY, overlay/steady.frag; nvn_vk.c / nr_scale.c steady_*): a spot that swaps between two looks every frame is shown as their average, and
-        //   the log notes where (for the bug behind it). Live
-        choice(a, "DM_STEADY", t(a, "Steady picture"), new String[][] { { "", t(a, "Off"), t(a, "Off: every frame as the game draws it") }, { "on", t(a, "On"), t(a, "On: spots that flicker every frame are held steady") } });
-        note(a, t(a, "For spots that flicker every frame (a shadow, a light or a texture that comes and goes): they are shown steady, and the log notes where they were, for bug reports. A little more work for the GPU."));
         // the picture's colour, graded in the upscaler's last shader (nvn_vk.c color_mode): live
         choice(a, "DM_COLOR", t(a, "Colour"), new String[][] { { "", t(a, "Natural"), t(a, "Natural: the colours as the game draws them") },
             { "vibrant", t(a, "Vibrant"), t(a, "Vibrant: muted colours lifted, a touch more contrast (less grey haze)") }, { "cinematic", t(a, "Cinematic"), t(a, "Cinematic: stronger contrast, a slightly warm tone") } });
@@ -358,7 +428,7 @@ public final class GameMenu {
         String[][] fgc = { { "", t(a, "Off"), "" },
             { "on", t(a, "On"), t(a, "On: a picture is made between each two of the game's frames, so 30 fps moves like 60. Only while the game holds its own frame rate; your input shows a little later") },
             { "lsfg", "Lossless Scaling", t(a, "Lossless Scaling: the in-between picture made by your own copy of Lossless Scaling's frame generation (sharper motion, needs a faster GPU)") } };
-        if (!GameSettings.frameGenDev(a)) { lockedNote(a, t(a, "Frame generation (experimental)")); } else {   // (locked off for now: android_main.c)
+        if (!GameSettings.frameGenDev(a)) { } else {   // (Scarlet Native X6 Pro: no "locked" card while it is off for everyone)   // (locked off for now: android_main.c)
         choice(a, "DM_FRAMEGEN", t(a, "Frame generation (experimental)"), GameSettings.hasLsfg(a) ? fgc : java.util.Arrays.copyOf(fgc, 2));
         { String fn = framegenNote(a); if (fn != null) note(a, fn); }   // (paused under 25 fps, or cut off for the GPU's time: said here, not only in the log)
         if (GameSettings.hasLsfg(a))   // Lossless Scaling's pictures a game frame (nvn_vk.c lsfg_mult); Auto: as many as the display's rate divides evenly
@@ -387,7 +457,10 @@ public final class GameMenu {
         String[] p = GameSettings.profile(a);
         note(a, t(a, "This phone: %s", p[1]));
         { String ie = inEffect(a); if (ie != null) note(a, ie); }
-        action(a, t(a, "Calibrate performance"), calibSub(a), () -> calibrate(a));
+        // X6 Native: asked first (a tap by mistake set the low tier: 3D down to 50 % and jagged edges), and undone here (calibration.txt removed, from the next start)
+        action(a, t(a, "Calibrate performance"), calibSub(a), () -> confirm(a, "Calibrar agora? No POCO X6 Pro a calibração costuma escolher a qualidade baixa (3D em até 50 %, bordas serrilhadas). O Auto já segura 30 fps.", "Calibrar", () -> { calibrate(a); go(page); }));
+        if (new File(GameSettings.dir(a), "calibration.txt").exists())
+            action(a, "Desfazer calibração", "Volta à qualidade que o app escolhe para este celular. Vale a partir do próximo início do jogo.", () -> { uncalibrate(a); redraw(); });
         heading(a, t(a, "Speed"));
         String g = t(a, p[2].equals("high") ? "High" : p[2].equals("auto") ? "Adaptive" : "Low");
         String[][] gfx = { { "", t(a, "Auto"), t(a, "Auto: this phone gets %s", g) }, { "high", t(a, "High"), t(a, "High: TV mode, 1080p, full effects") },
@@ -866,7 +939,7 @@ public final class GameMenu {
     //   fingers landing and lifting. Save writes the log to touch_test.txt, which the debug report carries. Nothing reaches the game while it is open
     private static void touchTest(Activity a) {
         if (dlg != null) dlg.dismiss();
-        Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final android.widget.PopupWindow[] tref = new android.widget.PopupWindow[1];
         final List<String> log = new ArrayList<>(); final long t0 = android.os.SystemClock.uptimeMillis();
         final Map<Integer, String> held = new HashMap<>(); final Map<Integer, Long> down = new HashMap<>();
         final android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), txt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -913,8 +986,10 @@ public final class GameMenu {
                 w.write("Touch test, " + new java.util.Date() + "\nScreen layout (control x y radius shown):\n" + layout + "\n"); for (String l : log) w.write(l + "\n"); }
             catch (IOException e) { }
             android.widget.Toast.makeText(a, t(a, "Saved: it goes into the next debug report (System → Make a debug report)."), android.widget.Toast.LENGTH_LONG).show(); });
-        button(a, bar, t(a, "Close"), false, d::dismiss);
-        d.setContentView(root); hideBars(d.getWindow()); d.show(); hideBars(d.getWindow());
+        button(a, bar, t(a, "Close"), false, () -> { if (tref[0] != null) tref[0].dismiss(); });
+        android.widget.PopupWindow d = new android.widget.PopupWindow(root, -1, -1, true); tref[0] = d;   // (a sub-window of the game's, as the menu: no GL)
+        d.setBackgroundDrawable(new ColorDrawable(Color.BLACK)); d.setClippingEnabled(false); softWindow(null, root); hideBarsView(root);
+        d.showAtLocation(a.getWindow().getDecorView(), Gravity.NO_GRAVITY, 0, 0);
     }
     // The Online page: local play (Wi-Fi), friends over a VPN, and online play through a room server (OnlineBridge.java, dm/server). The older online room (hle_relay.c)
     //   keeps a card only while one is still set, to leave it: online play replaces it
@@ -1095,12 +1170,7 @@ public final class GameMenu {
         link.setOnClickListener(v -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(dl))); } catch (Exception e) { } });
         c.addView(link);
         updates(a, official);
-        // Support: the project's Buy Me a Coffee page, opened in the browser (never required; nothing in the app depends on it)
-        heading(a, t(a, "Support the project"));
-        LinearLayout sp = card(a);
-        sp.addView(text(a, t(a, "%s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.", app[0]), 13, SUB, false));
-        LinearLayout sr = new LinearLayout(a); sp.addView(sr);
-        button(a, sr, t(a, "Buy me a coffee"), true, () -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/simipob"))); } catch (Exception e) { } });
+        // (build-24, as Galar X6 Native: the upstream author's donation button left out of this fork; the credits and licence below stay, as the GPL asks)
         // the credits: the copyright lines of the app's licence, then the licence itself
         String own = asset(a, "licenses/LICENSE.txt"); StringBuilder who = new StringBuilder();
         for (String l : own.split("\n")) { String s_ = l.trim();   // (not the GPL text's own copyright line, and each holder once: NOTICE and LICENSE-MIT both name them)
@@ -1138,8 +1208,51 @@ public final class GameMenu {
     // Quick: the helpers a player reaches for while playing, at the top of the menu, in every game (Sword / Shield's own as well: turbo, the egg-walk, the HUD, the
     //   den reroll; their cards show only where the engine has them). Turbo and the egg-walk are off at every start
     private static int quickState(int what, int set) { try { return nativeQuick(what, set); } catch (UnsatisfiedLinkError e) { return -1; } }
+    // Scarlet Native X6 Pro: the Dimensity 8300 / 8350 (POCO X6 Pro), whose fixes android_main.c quality_tier turns on by itself
+    private static boolean x6(Activity a) {
+        String m = android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; m = m == null ? "" : m.toLowerCase(java.util.Locale.ROOT);
+        return m.startsWith("mt6897") || m.startsWith("mt6896");
+    }
+    // the picture presets (Mode back to Auto too, so Graphics decides): one tap sets the few settings that matter, instead of five cards on two pages. { label, what it does, then key / value pairs }
+    static final String[][] PRESETS = {   // (build-24: the launcher shows them too, SetupActivity)
+        { "Desempenho", "Modo portátil (720p), upscaler SGSR e gráficos leves: o fps mais estável, para áreas abertas.",
+          "DM_GRAPHICS", "low", "DM_SCALER", "sgsr", "DM_SCALER_AA", "", "DM_DISPLAY_MODE", "" },
+        { "Equilibrado", "O que o app escolhe para este celular, com o upscaler SGSR. Recomendado.",
+          "DM_GRAPHICS", "", "DM_SCALER", "sgsr", "DM_SCALER_AA", "", "DM_DISPLAY_MODE", "" },
+        { "Qualidade", "Modo TV (1080p) com todos os efeitos e bordas suavizadas: a imagem mais bonita, menos fps.",
+          "DM_GRAPHICS", "high", "DM_SCALER", "sgsr", "DM_SCALER_AA", "light", "DM_DISPLAY_MODE", "" } };
+    private static int presetNow(Activity a) {
+        for (int i = 0; i < PRESETS.length; i++) { boolean all = true;
+            for (int k = 2; k + 1 < PRESETS[i].length; k += 2) if (!GameSettings.get(a, PRESETS[i][k]).equals(PRESETS[i][k + 1])) { all = false; break; }
+            if (all) return i; }
+        return -1;
+    }
+    private static void presets(Activity a) {
+        int cur = presetNow(a);
+        LinearLayout c = card(a); titleRow(a, c, "Qualidade da imagem", cur < 0 ? "Personalizado" : null);
+        LinearLayout row = new LinearLayout(a); row.setPadding(0, dp(a, 10), 0, dp(a, 6)); c.addView(row);
+        for (int i = 0; i < PRESETS.length; i++) { final int n = i; boolean on = i == cur;
+            TextView b = text(a, PRESETS[i][0], 14, on ? ON_BRAND : TEXT, true); b.setGravity(Gravity.CENTER); b.setPadding(dp(a, 6), dp(a, 10), dp(a, 6), dp(a, 10));
+            b.setBackground(on ? round(accent(a), dp(a, 14), 0, 0) : round(CHIP, dp(a, 14), 1, CARD_LINE));
+            b.setOnClickListener(v -> { for (int k = 2; k + 1 < PRESETS[n].length; k += 2) if (!GameSettings.get(a, PRESETS[n][k]).equals(PRESETS[n][k + 1])) set(a, PRESETS[n][k], PRESETS[n][k + 1]);
+                                        boolean unc = PRESETS[n][0].equals("Equilibrado") && uncalibrate(a);   // (Equilibrado is the app's own choice: a calibration's tier dropped too)
+                                        if (!unc) say("Qualidade: " + PRESETS[n][0]); redraw(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (i < PRESETS.length - 1) lp.rightMargin = dp(a, 8); row.addView(b, lp); }
+        c.addView(text(a, cur >= 0 ? PRESETS[cur][1] : "Você ajustou a imagem à mão (aba Imagem / Desempenho). Toque em um modo para voltar a um conjunto pronto.", 13, SUB, false));
+    }
     private static void quick(Activity a) {
-        heading(a, t(a, "Quick"));
+        // what this app already does for the phone, said once, so the player does not go looking for switches
+        { LinearLayout c = card(a); boolean x = x6(a);
+          titleRow(a, c, x ? "Otimizado para o POCO X6 Pro" : "Ajustes automáticos", x ? "Ativo" : null);
+          c.addView(text(a, x ? "Já ligado, sem precisar mexer: jogo só nos núcleos fortes, barreiras estreitas entre passes, reflexos agrupados, 3 threads para shaders novos e upscaler SGSR."
+                              : "O app escolhe sozinho os ajustes para este celular. Mude a qualidade abaixo se quiser mais fps ou uma imagem melhor.", 13, SUB, false));
+          String ie = inEffect(a); if (ie != null) { TextView n = text(a, ie, 12, SUB, false); n.setPadding(0, dp(a, 6), 0, 0); c.addView(n); } }
+        // X6 Native: a calibration's tier in effect (often low here: 3D down to 50 %, jagged edges), said where the player looks, with the way back
+        if (new File(GameSettings.dir(a), "calibration.txt").exists()) { LinearLayout c = card(a); titleRow(a, c, "Calibração ativa", null);
+            c.addView(text(a, "Uma calibração está escolhendo a qualidade (no POCO X6 Pro costuma ser a baixa: 3D em até 50 % e bordas serrilhadas). Desfaça para voltar aos ajustes normais; vale no próximo início.", 13, SUB, false));
+            LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, "Desfazer calibração", true, () -> { uncalibrate(a); redraw(); }); }
+        presets(a);
+        heading(a, "Durante o jogo");
         int turbo = quickState(0, -1), egg = quickState(1, -1);
         if (turbo >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Turbo"), turbo == 1 ? t(a, "On") : t(a, "Off"));
             c.addView(text(a, t(a, "Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller."), 13, SUB, false));
@@ -1165,7 +1278,7 @@ public final class GameMenu {
         if (a instanceof GameActivity) action(a, t(a, "Take a screenshot"), t(a, "The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller."), () -> { if (dlg != null) dlg.dismiss(); ((GameActivity) a).shot(); });
         if (a instanceof GameActivity && GameActivity.lastShot != null) action(a, t(a, "Share the last screenshot"), t(a, "Send it to another app: a chat, social media, your files"), () -> ((GameActivity) a).shareShot());
         choice(a, "DM_PERF_OVERLAY", t(a, "Performance overlay"), new String[][] { { "", t(a, "Off"), "" }, { "on", t(a, "On"), t(a, "On: fps, temperature, GPU, memory, battery") } });
-        action(a, t(a, "Frame rate and resolution"), t(a, "Performance"), () -> go("perf"));
+        action(a, "Gerar relatório de depuração", "Logs e medições num ZIP na pasta Download, para mandar quando algo estiver lento ou estranho", () -> DebugBundle.run(a));
         action(a, t(a, "Save backups"), t(a, "A copy of your save from each of the last 8 starts that played"), () -> go("backups"));
         if (a instanceof GameActivity) action(a, t(a, "Restart the game"), t(a, "Closes the game and opens it again: for settings that apply from the next start"), () -> confirm(a, t(a, "Restart the game? Progress you have not saved in the game is lost, as on the console."),
             t(a, "Restart"), () -> restartNow(a)));
@@ -1224,6 +1337,12 @@ public final class GameMenu {
         // Restart (the idea: DaKaufeeBoii's fork): the same stop, then the app opens again a moment later (an alarm, as the process that asks for the start is the one that ends)
         action(a, t(a, "Restart the game"), t(a, "Closes the game and opens it again: for settings that apply from the next start"), () -> confirm(a, t(a, "Restart the game? Progress you have not saved in the game is lost, as on the console."),
             t(a, "Restart"), () -> restartNow(a)));
+    }
+    // Avançado (Scarlet Native X6 Pro): everything a player only touches for a test or a bug report, out of the everyday pages. The POCO X6 Pro's fixes are on by
+    //   default (android_main.c quality_tier), so nothing here is needed to play
+    private static void advanced(Activity a) {
+        LinearLayout hc = card(a); titleRow(a, hc, "Área de testes", null);
+        hc.addView(text(a, "Os ajustes do POCO X6 Pro (Mali-G615) já vêm ligados. Você não precisa mudar nada aqui para jogar: esta aba é só para testar uma coisa por vez e gerar relatórios.", 13, SUB, false));
         // the replay on its own thread (hle_nvn.c DM_NVN_ASYNC): the game's thread hands each frame's graphics work over instead of translating it itself (about a quarter
         //   of a frame on a slow CPU, #99). Off by default until players have run it on many phones
         heading(a, t(a, "Performance"));
@@ -1238,8 +1357,11 @@ public final class GameMenu {
             { "full", t(a, "Every pass"), t(a, "Every pass: the safest picture, slower") } });
         // a frame capture for a bug report (nvn_vk.c, Frame capture): the engine reads capture.req (frames to wait, so the menu can be closed first) and writes the ZIP
         // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
-        heading(a, t(a, "Calibration"));
-        action(a, t(a, "Calibrate performance"), calibSub(a), () -> calibrate(a));
+        heading(a, "Imagem (testes)");
+        // Steady picture (DM_STEADY, overlay/steady.frag; nvn_vk.c / nr_scale.c steady_*): a spot that swaps between two looks every frame is shown as their average, and
+        //   the log notes where (for the bug behind it). Live
+        choice(a, "DM_STEADY", t(a, "Steady picture"), new String[][] { { "", t(a, "Off"), t(a, "Off: every frame as the game draws it") }, { "on", t(a, "On"), t(a, "On: spots that flicker every frame are held steady") } });
+        note(a, t(a, "For spots that flicker every frame (a shadow, a light or a texture that comes and goes): they are shown steady, and the log notes where they were, for bug reports. A little more work for the GPU."));
         heading(a, t(a, "Bug reports"));
         action(a, t(a, "Capture a frame"), t(a, "Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue."),
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "capture.req"))) { w.write("90"); } catch (IOException e) { }

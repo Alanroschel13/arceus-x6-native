@@ -30,6 +30,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         try { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
               if (wm != null) { android.net.wifi.WifiManager.MulticastLock ml = wm.createMulticastLock("local play"); ml.setReferenceCounted(false); ml.acquire(); } } catch (Exception e) { }
         super.onCreate(b);
+        getWindow().getDecorView().post(() -> GameMenu.keepAlive(this));   // build-27: the menu's OpenGL context made while the game is still light
         callH.postDelayed(callPoll, 3000);
         callH.postDelayed(this::audioOthersOn, 3000);
         // Android brings the task back after the process ended (recents, the launcher icon) straight into this activity, past the setup screen that translates the
@@ -306,7 +307,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         }, "live shaders");
         t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); t.start();
     }
-    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); batteryOn(); osSaver(); calibTipArm(); }
+    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); batteryOn(); osSaver(); calibTipArm(); getWindow().getDecorView().post(() -> GameMenu.keepAlive(this)); }
     // the last screenshot to another app (Android's share sheet); the picture is the app's own MediaStore entry, read permission handed over with it
     void shareShot() {
         android.net.Uri u = lastShot; if (u == null) return;
@@ -447,7 +448,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     @Override protected void onStart() { super.onStart(); GameHold.hold(this, "game", true); }   // (the fast cores while on screen: GameHold)
     // (held until the game ends, not only while on screen: the game keeps playing in the background by default (android_main.c bg_play), and without the
     //   service Android counts it a cached app and kills it for its CPU use: S25+ 12-10, "EXCESSIVE CPU USAGE" a few minutes after another app came up)
-    @Override protected void onDestroy() { if (recCb != null) { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am != null) am.unregisterAudioRecordingCallback(recCb); recCb = null; } callH.removeCallbacks(audioOthersR);
+    @Override protected void onDestroy() { GameMenu.keepDrop(this); if (recCb != null) { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am != null) am.unregisterAudioRecordingCallback(recCb); recCb = null; } callH.removeCallbacks(audioOthersR);
         if (isFinishing()) OnlineBridge.quit();   // (the game closed: out of the room at once)
         GameHold.hold(this, "game", false); liveOn = false; alive = false; if (im != null) im.unregisterInputDeviceListener(this); super.onDestroy(); }
     @Override public void onInputDeviceAdded(int id) { check(); }
