@@ -697,7 +697,11 @@ static void walk(const gr_list *l, int depth, gr_vk_cb *into, int state_only) {
         case GRC_CLEAR_DS: if (!state_only && !into) { const grc_clear_ds *c = a;   // as the NVN backend: depth-only targets, a full scissor, then the clear (as the pass's load)
             set_rt_views(0, NULL, c->view); S.sc[0][0] = S.sc[0][1] = 0; S.sc[0][2] = S.sc[0][3] = 0x7fffffff; S.nsc = S.nsc < 1 ? 1 : S.nsc;
             p_clear_ds cd = { c->depth, (c->mode & 1) != 0, c->stencil, (c->mode & 2) ? 0xff : 0 }; if (g_rt_skip) break; if (pend_on() && !P.open) pend_add(NULL, &cd); else pass_begin(&cd); } break;   // (waits for the pass's first draw: its load)
-        case GRC_COPY_BUFFER: if (!state_only && !into) { const grc_copy_buffer *c = a; outside(); gr_vk_copy_buffer(c->dst, c->src, c->size); } break;
+        case GRC_COPY_BUFFER: if (!state_only && !into) { const grc_copy_buffer *c = a;
+            // Arceus X6 Native (from X6 Native build-21): DM_GR_CBFWD here too, as OP_COPY_B2B. Copies sent through recorded command lists never tried it, so each
+            //   ended the open pass with two full barriers (nr_barrier_all), which drain the whole Mali (Jubilife: GPU 30-40 ms, ~14 ms of it inside passes)
+            if (P.open && !g_ncr && !pend_any() && gr_vk_copy_fwd && gr_vk_copy_fwd(c->dst, c->src, c->size)) break;
+            outside(); gr_vk_copy_buffer(c->dst, c->src, c->size); } break;
         case GRC_TIMESTAMP: if (!state_only && !into) { outside(); gr_vk_timestamp(((const grc_timestamp *)a)->addr); } break;
         case GRC_CLEAR_COLOR: if (!state_only && !into) clear_color(a); break;
         case GRC_CLEAR_BOUND: case GRC_CLEAR_BOUND_DS: if (!state_only && !into) clear_bound(h->op == GRC_CLEAR_BOUND ? a : NULL, h->op == GRC_CLEAR_BOUND_DS ? a : NULL); break;
