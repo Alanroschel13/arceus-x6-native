@@ -903,7 +903,10 @@ static void quality_tier(void) {
     { char mm[PROP_VALUE_MAX]; size_t k = 0; for (; model[k] && k + 1 < sizeof mm; k++) mm[k] = (char)tolower((unsigned char)model[k]); mm[k] = 0;
       if (!strncmp(mm, "mt6897", 6) || !strncmp(mm, "mt6896", 6)) {
           for (int i = 0; i < n; i++) if (!strcmp(q[i].env, "DM_CPU_ECO")) q[i].val = "0";
-          if (n < 24) q[n++] = (struct qt_set){ "DM_NR_NARROW_BARRIER", "1" }; } }
+          if (n < 24) q[n++] = (struct qt_set){ "DM_NR_NARROW_BARRIER", "1" };
+          // Arceus X6 Native build-4 (diagnostic, to be removed): each pass's GPU time in log.txt (nr_core.c DM_NR_PASSGPU). The report of 12-20 had the GPU at
+          //   50-60 ms a frame in a close-up dialogue in Jubilife (1444 draws, 51 passes, the CPU at 11 ms): which passes cost it. DM_NR_PASSGPU=0 turns it off
+          if (n < 24) q[n++] = (struct qt_set){ "DM_NR_PASSGPU", "1" }; } }
     char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
     // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, DM_RES_FIXED=1, or a percentage on the 3D render
     //   scale slider, DM_RES_CAP: held exactly). From 12-06 to 12-12 the slider was only auto's ceiling, and players found it did nothing (a phone with room
