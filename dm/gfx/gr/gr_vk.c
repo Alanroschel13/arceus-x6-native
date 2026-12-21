@@ -645,6 +645,11 @@ void gr_vk_pass_end(void) { if (!P.open) return; dc_forget();
     fw_flush(PRI());   // (DM_GR_CBFWD: the copies taken while it was open)
     P.open = 0;
     if (g_nr_cap == 2) nr_cap_pass(PRI(), P.ax, P.cfmt, P.dfmt, P.aw, P.w, P.h, (uint32_t)(g_gr_draws - g_pass_draws0), "gr");   // (frame capture: this pass's pictures, nr_exec.c)
+    // Arceus X6 Native (from Scarlet Native X6 Pro, 59cf5c5): every so many draws, at a pass's end, the work so far goes to the GPU (DM_GR_SPLIT=<draws>, 0 / unset
+    //   off; nr_core.c nr_sub_split, as nr_exec.c's DM_NR_SPLIT): the GPU starts the frame's first passes while gr still translates the rest. Same submission, same
+    //   order: only sent earlier. In Jubilife the GPU took 27-33 ms a frame with ~12 ms of it inside passes: it sat waiting for the rest of the frame
+    { static long every = -1; static uint64_t at; if (every < 0) { const char *e = getenv("DM_GR_SPLIT"); every = e ? atol(e) : 0; if (every > 0) NLOG("[gr] DM_GR_SPLIT=%ld: the work so far sent to the GPU every %ld draws, at a pass's end", every, every); }
+      if (every > 0 && g_gr_draws - at >= (uint64_t)every) { at = g_gr_draws; nr_sub_split(); } }
     if (P.pidx >= 0 && P.pidx < TL_P && (store_none_on() || area_on() || hoist_on())) { __typeof__(g_tl[0]) *t = &g_tl[P.pidx];   // (the tile levers' table: what this place drew)
         if (t->w != P.w || t->h != P.h || memcmp(t->mem, P.rtmem, sizeof t->mem)) { memset(t, 0, sizeof *t); memcpy(t->mem, P.rtmem, sizeof t->mem); t->w = P.w; t->h = P.h; }
         else if (!P.again && t->seen < 60000) t->seen++;

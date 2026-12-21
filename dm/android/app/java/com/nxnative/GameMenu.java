@@ -1357,6 +1357,14 @@ public final class GameMenu {
             { "full", t(a, "Every pass"), t(a, "Every pass: the safest picture, slower") } });
         // a frame capture for a bug report (nvn_vk.c, Frame capture): the engine reads capture.req (frames to wait, so the menu can be closed first) and writes the ZIP
         // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
+        // Arceus X6 Native: the POCO X6 Pro's GPU changes (android_main.c quality_tier, MT6897 / MT6896), each one revertible here; they apply at the next start
+        heading(a, "Ajustes do Mali (já ligados em Auto)");
+        note(a, "Deixe tudo em Auto. Para testar: mude um por vez, reinicie o jogo, jogue e gere o relatório.");
+        choice(a, "DM_GR_SPLIT", "Envio à GPU", new String[][] { { "", "Auto", "Auto: no Dimensity 8300 / 8350, o quadro vai para a GPU em partes de 150 desenhos (ela começa antes, enquanto o resto é traduzido)" },
+            { "0", "Inteiro", "Inteiro: o quadro inteiro vai de uma vez, como antes" },
+            { "60", "Partes menores", "Partes menores (60 desenhos): a GPU começa ainda mais cedo, com mais envios por quadro" } });
+        choice(a, "DM_NR_PASSGPU", "Medir GPU por etapa", new String[][] { { "", "Auto", "Auto: ligado nos builds de teste do X6 Pro" }, { "0", "Off", "Off: sem medição (um pouco mais de fps)" },
+            { "1", "On", "On: a cada ~10 s o log lista as etapas de desenho que mais gastam GPU" } });
         heading(a, "Imagem (testes)");
         // Steady picture (DM_STEADY, overlay/steady.frag; nvn_vk.c / nr_scale.c steady_*): a spot that swaps between two looks every frame is shown as their average, and
         //   the log notes where (for the bug behind it). Live
